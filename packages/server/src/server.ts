@@ -1,0 +1,380 @@
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { resolve, sep } from 'node:path'
+import type { Server } from 'bun'
+import rootPkg from '../../../package.json'
+import { handleAdminRequest } from './admin/api.ts'
+import { AdminAuthManager } from './admin/auth.ts'
+import { type EntraJwks, loadEntraConfig } from './admin/entra.ts'
+import { AuditLogger } from './audit.ts'
+import type { AzureBlobSqliteSync } from './db/blob-sync.ts'
+import { SqliteStore } from './db/store.ts'
+import { SlidingWindowRateLimiter, authorizeGatewayRequest } from './gateway/auth-guard.ts'
+import { MissingUpstreamSecretError, resolveUpstreamCredential } from './gateway/credentials.ts'
+import { extractClientIp, extractInboundApiKey } from './gateway/headers.ts'
+import { proxyHttpRequest } from './gateway/http-proxy.ts'
+import { buildUpstreamUrl } from './gateway/router.ts'
+import { ManagedIdentityTokenCache, type TokenFetcher } from './gateway/token-cache.ts'
+import { type WsSessionData, createWebSocketProxyHandler } from './gateway/ws-proxy.ts'
+
+export const LARKY_VERSION = rootPkg.version
+
+export interface AdminRequestContext {
+	req: Request
+	url: URL
+	store: SqliteStore
+	auth: AdminAuthManager
+	clientIp: string
+	env: Record<string, string | undefined>
+	startedAtMs: number
+}
+
+export type AdminRequestHandler = (ctx: AdminRequestContext) => Promise<Response>
+
+export interface LarkyServerOptions {
+	host?: string
+	port?: number
+	dbPath?: string
+	adminToken?: string
+	staticDir?: string
+	allowLoopbackUpstream?: boolean
+	env?: Record<string, string | undefined>
+	tokenCache?: ManagedIdentityTokenCache
+	tokenFetcher?: TokenFetcher
+	jwksFetcher?: (url: string) => Promise<EntraJwks>
+	blobSync?: AzureBlobSqliteSync
+	auditWriteLine?: (line: string) => void
+	adminHandler?: AdminRequestHandler
+}
+
+export interface LarkyServerHandle {
+	server: Server<WsSessionData>
+	store: SqliteStore
+	tokenCache: ManagedIdentityTokenCache
+	baseUrl: string
+	stop: () => void
+}
+
+function jsonError(
+	status: number,
+	errorCode: string,
+	message: string,
+	extraHeaders?: HeadersInit,
+): Response {
+	return Response.json(
+		{
+			error: {
+				code: errorCode,
+				message,
+			},
+		},
+		{ status, headers: extraHeaders },
+	)
+}
+
+function isWebSocketUpgrade(req: Request): boolean {
+	return req.headers.get('upgrade')?.toLowerCase() === 'websocket'
+}
+
+async function serveAdminStatic(url: URL, staticDir: string): Promise<Response> {
+	const root = resolve(staticDir)
+	const indexFile = resolve(root, 'index.html')
+	if (url.pathname === '/auth/callback') {
+		if (existsSync(indexFile)) {
+			return new Response(Bun.file(indexFile), {
+				headers: { 'content-type': 'text/html; charset=utf-8' },
+			})
+		}
+		return new Response('Admin UI build not found. Run `bun run build` first.', { status: 404 })
+	}
+
+	let rawRel = url.pathname.replace(/^\/admin\/?/, '')
+	try {
+		rawRel = decodeURIComponent(rawRel)
+	} catch {
+		return new Response('Bad Request', { status: 400 })
+	}
+	if (rawRel.includes('..') || rawRel.includes('\0')) {
+		return new Response('Forbidden', { status: 403 })
+	}
+	const relPath = rawRel || 'index.html'
+
+	const candidate = resolve(root, relPath)
+	if (candidate !== root && !candidate.startsWith(`${root}${sep}`)) {
+		return new Response('Forbidden', { status: 403 })
+	}
+
+	if (existsSync(candidate) && !relPath.endsWith('/')) {
+		const file = Bun.file(candidate)
+		if ((await file.exists()) && file.size >= 0) {
+			return new Response(file)
+		}
+	}
+
+	if (existsSync(indexFile)) {
+		return new Response(Bun.file(indexFile), {
+			headers: { 'content-type': 'text/html; charset=utf-8' },
+		})
+	}
+
+	return new Response('Admin UI build not found. Run `bun run build` first.', { status: 404 })
+}
+
+export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServerHandle {
+	const env = options.env ?? (process.env as Record<string, string | undefined>)
+	const dbPath = options.dbPath ?? env.LARKY_DB_PATH ?? './data/larky.db'
+	const host = options.host ?? env.HOST ?? '127.0.0.1'
+	const port = options.port ?? Number(env.PORT ?? 37070)
+	const allowLoopbackUpstream =
+		options.allowLoopbackUpstream ?? env.LARKY_ALLOW_LOOPBACK_UPSTREAM === 'true'
+	const staticDir = options.staticDir
+	const startedAtMs = Date.now()
+
+	const journalMode =
+		env.LARKY_SQLITE_JOURNAL_MODE?.trim().toUpperCase() === 'DELETE' ? 'DELETE' : 'WAL'
+	const store = new SqliteStore(dbPath, { allowLoopbackUpstream, journalMode })
+	store.seedFromEnv(env)
+
+	const tokenCache =
+		options.tokenCache ??
+		new ManagedIdentityTokenCache({
+			fetcher: options.tokenFetcher,
+			defaultClientId: env.AZURE_CLIENT_ID,
+		})
+	const rateLimiter = new SlidingWindowRateLimiter()
+	const audit = new AuditLogger(
+		store,
+		options.auditWriteLine ? { writeLine: options.auditWriteLine } : undefined,
+	)
+	const adminAuth = new AdminAuthManager(options.adminToken ?? env.LARKY_ADMIN_TOKEN, {
+		entra: loadEntraConfig(env),
+		sessionSecret: env.LARKY_AUTH_SECRET ?? env.AUTH_SECRET,
+		jwksFetcher: options.jwksFetcher,
+	})
+
+	const server = Bun.serve<WsSessionData>({
+		hostname: host,
+		port,
+		websocket: createWebSocketProxyHandler(audit),
+		async fetch(req, srv) {
+			const url = new URL(req.url)
+			const reqStart = performance.now()
+			const requestId = randomUUID()
+
+			// 1. Health / Liveness endpoints
+			if ((url.pathname === '/healthz' || url.pathname === '/api/live') && req.method === 'GET') {
+				const dbOk = store.ping()
+				return Response.json(
+					{
+						ok: dbOk,
+						status: dbOk ? 'ok' : 'degraded',
+						version: LARKY_VERSION,
+						uptimeSeconds: Math.floor((Date.now() - startedAtMs) / 1000),
+						db: dbOk ? 'ok' : 'error',
+					},
+					{ status: dbOk ? 200 : 503 },
+				)
+			}
+
+			const settings = store.getSettings()
+			const socketIp = srv.requestIP(req)?.address
+			const sourceIp = extractClientIp(req, socketIp, settings.trustProxyHeaders)
+
+			// 2. Admin API
+			if (url.pathname === '/api/admin' || url.pathname.startsWith('/api/admin/')) {
+				const adminHandler = options.adminHandler ?? handleAdminRequest
+				const res = await adminHandler({
+					req,
+					url,
+					store,
+					auth: adminAuth,
+					clientIp: sourceIp,
+					env,
+					startedAtMs,
+				})
+				const isConfigMutation =
+					res.ok &&
+					(req.method === 'POST' || req.method === 'PATCH' || req.method === 'DELETE') &&
+					!url.pathname.startsWith('/api/admin/auth/') &&
+					url.pathname !== '/api/admin/ip-rules/check'
+				if (isConfigMutation && options.blobSync) {
+					options.blobSync.scheduleSync(store)
+				}
+				return res
+			}
+
+			// 3. Root redirect & Admin UI static assets (including /auth/callback for Entra SPA)
+			if (url.pathname === '/' && req.method === 'GET') {
+				return Response.redirect(new URL('/admin/', url.origin).toString(), 302)
+			}
+			if (
+				(url.pathname === '/admin' ||
+					url.pathname.startsWith('/admin/') ||
+					url.pathname === '/auth/callback') &&
+				(req.method === 'GET' || req.method === 'HEAD')
+			) {
+				if (staticDir) {
+					return serveAdminStatic(url, staticDir)
+				}
+				return new Response('Admin UI static directory is not configured', { status: 404 })
+			}
+
+			// 4. Gateway Proxy Pipeline (HTTP / SSE / Multipart / WebSocket)
+			const wsRequested = isWebSocketUpgrade(req)
+			const inboundKey = extractInboundApiKey(req.headers)
+			const authz = authorizeGatewayRequest({
+				pathname: url.pathname,
+				sourceIp,
+				inboundKey,
+				routes: store.listRoutes(),
+				keys: store.listKeys(),
+				ipRules: store.listIpRules(),
+				enforceIpAllowlist: settings.enforceIpAllowlist,
+				rateLimiter,
+			})
+
+			if (!authz.ok) {
+				audit.log({
+					requestId,
+					owner: authz.owner,
+					routeId: authz.routeId,
+					method: req.method,
+					path: url.pathname,
+					sourceIp,
+					statusCode: authz.status,
+					upstreamLatencyMs: 0,
+					totalMs: Math.round(performance.now() - reqStart),
+					isWebSocket: wsRequested,
+					errorCode: authz.errorCode,
+				})
+				const extraHeaders = authz.retryAfterSeconds
+					? { 'retry-after': String(authz.retryAfterSeconds) }
+					: undefined
+				return jsonError(authz.status, authz.errorCode, authz.message, extraHeaders)
+			}
+
+			store.touchKeyLastUsed(authz.key.id)
+
+			let credential: Awaited<ReturnType<typeof resolveUpstreamCredential>>
+			try {
+				credential = await resolveUpstreamCredential(authz.route.auth, tokenCache, env)
+			} catch (err) {
+				const errorCode =
+					err instanceof MissingUpstreamSecretError
+						? 'missing_upstream_secret'
+						: 'token_acquisition_failed'
+				audit.log({
+					requestId,
+					owner: authz.key.owner,
+					routeId: authz.route.id,
+					method: req.method,
+					path: url.pathname,
+					sourceIp,
+					statusCode: 502,
+					upstreamLatencyMs: 0,
+					totalMs: Math.round(performance.now() - reqStart),
+					isWebSocket: wsRequested,
+					errorCode,
+				})
+				return jsonError(502, errorCode, 'Failed to acquire upstream authentication credential')
+			}
+
+			// 4a. Bidirectional WebSocket upgrade
+			if (wsRequested) {
+				const upstreamUrl = buildUpstreamUrl(authz.route, authz.forwardedPath, url.search, {
+					isWebSocket: true,
+					allowInsecureLoopback: allowLoopbackUpstream,
+				})
+				const rawProtocols = req.headers.get('sec-websocket-protocol')
+				const protocols = rawProtocols
+					? rawProtocols
+							.split(',')
+							.map((p) => p.trim())
+							.filter(Boolean)
+					: []
+
+				const upgradeHeaders: Record<string, string> = {}
+				if (protocols[0]) {
+					upgradeHeaders['sec-websocket-protocol'] = protocols[0]
+				}
+
+				const upgraded = srv.upgrade(req, {
+					headers: upgradeHeaders,
+					data: {
+						requestId,
+						owner: authz.key.owner,
+						routeId: authz.route.id,
+						sourceIp,
+						path: url.pathname,
+						upstreamUrl,
+						upstreamHeaders: { [credential.headerName]: credential.headerValue },
+						protocols,
+						startedAt: reqStart,
+						upstreamLatencyMs: 0,
+						upstreamSocket: null,
+						pendingFrames: [],
+						logged: false,
+					},
+				})
+
+				if (upgraded) return undefined
+				return jsonError(400, 'ws_upgrade_failed', 'Failed to upgrade WebSocket connection')
+			}
+
+			// 4b. Zero-buffering HTTP / SSE / Multipart pass-through
+			try {
+				const { response, upstreamLatencyMs } = await proxyHttpRequest(req, {
+					route: authz.route,
+					forwardedPath: authz.forwardedPath,
+					search: url.search,
+					credential,
+					allowInsecureLoopback: allowLoopbackUpstream,
+				})
+
+				audit.log({
+					requestId,
+					owner: authz.key.owner,
+					routeId: authz.route.id,
+					method: req.method,
+					path: url.pathname,
+					sourceIp,
+					statusCode: response.status,
+					upstreamLatencyMs,
+					totalMs: Math.round(performance.now() - reqStart),
+					isWebSocket: false,
+					errorCode: response.status >= 400 ? 'upstream_http_error' : null,
+				})
+
+				return response
+			} catch {
+				audit.log({
+					requestId,
+					owner: authz.key.owner,
+					routeId: authz.route.id,
+					method: req.method,
+					path: url.pathname,
+					sourceIp,
+					statusCode: 502,
+					upstreamLatencyMs: 0,
+					totalMs: Math.round(performance.now() - reqStart),
+					isWebSocket: false,
+					errorCode: 'upstream_unreachable',
+				})
+				return jsonError(502, 'upstream_unreachable', 'Upstream service unreachable')
+			}
+		},
+	})
+
+	const baseUrl = `http://${host}:${server.port}`
+
+	return {
+		server,
+		store,
+		tokenCache,
+		baseUrl,
+		stop() {
+			server.stop(true)
+			store.close()
+		},
+	}
+}

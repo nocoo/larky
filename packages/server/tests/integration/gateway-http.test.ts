@@ -1,0 +1,331 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { type LarkyServerHandle, createLarkyServer } from '../../src/server.ts'
+
+describe('Gateway HTTP / SSE / Multipart pass-through integration', () => {
+	let upstream: ReturnType<typeof Bun.serve>
+	let gateway: LarkyServerHandle
+	let proxyKey: string
+	let restrictedKey: string
+	let upstreamHost: string
+	const auditLines: string[] = []
+
+	beforeAll(() => {
+		upstream = Bun.serve({
+			port: 0,
+			hostname: '127.0.0.1',
+			async fetch(req) {
+				const url = new URL(req.url)
+
+				if (url.pathname === '/v1/chat/completions') {
+					const body = await req.json()
+					return Response.json({
+						path: url.pathname,
+						query: url.search,
+						authHeader: req.headers.get('authorization'),
+						inboundApiKey: req.headers.get('api-key'),
+						inboundXApiKey: req.headers.get('x-api-key'),
+						receivedBody: body,
+					})
+				}
+
+				if (url.pathname === '/v1/stream') {
+					const encoder = new TextEncoder()
+					const stream = new ReadableStream<Uint8Array>({
+						async start(controller) {
+							controller.enqueue(encoder.encode('data: chunk-1\n\n'))
+							await Bun.sleep(15)
+							controller.enqueue(encoder.encode('data: chunk-2\n\n'))
+							await Bun.sleep(15)
+							controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+							controller.close()
+						},
+					})
+					return new Response(stream, {
+						status: 200,
+						headers: {
+							'content-type': 'text/event-stream',
+							'cache-control': 'no-cache',
+						},
+					})
+				}
+
+				if (url.pathname === '/speechtotext/transcriptions:transcribe') {
+					const contentType = req.headers.get('content-type') ?? ''
+					const form = await req.formData()
+					const audio = form.get('audio')
+					const model = form.get('model')
+					const bytes = audio instanceof Blob ? new Uint8Array(await audio.arrayBuffer()) : null
+					return Response.json({
+						contentType,
+						model,
+						audioLength: bytes?.byteLength ?? 0,
+						firstFourBytes: bytes ? [...bytes.slice(0, 4)] : [],
+						authHeader: req.headers.get('authorization'),
+						apiKeyHeader: req.headers.get('api-key'),
+					})
+				}
+
+				if (url.pathname === '/v1/redirect-trap') {
+					return new Response(null, {
+						status: 302,
+						headers: { location: 'https://evil.example/ssrf-target' },
+					})
+				}
+
+				if (url.pathname === '/maas-echo') {
+					return Response.json({
+						googKey: req.headers.get('x-goog-api-key'),
+						authHeader: req.headers.get('authorization'),
+						inboundXApiKey: req.headers.get('x-api-key'),
+					})
+				}
+
+				return new Response('upstream not found', { status: 404 })
+			},
+		})
+
+		upstreamHost = `127.0.0.1:${upstream.port}`
+
+		gateway = createLarkyServer({
+			host: '127.0.0.1',
+			port: 0,
+			dbPath: ':memory:',
+			allowLoopbackUpstream: true,
+			env: {
+				GEMINI_UPSTREAM_KEY: 'secret-gemini-val',
+			},
+			tokenFetcher: async (scope) => ({
+				token: `entra-token-for-${scope}`,
+				expiresOnTimestamp: Date.now() + 600_000,
+			}),
+			auditWriteLine: (line) => auditLines.push(line),
+		})
+
+		gateway.store.createRoute({
+			id: 'models',
+			name: 'Foundry Models',
+			modelName: 'gpt-4o',
+			prefix: '/models',
+			upstreamHost,
+			stripPrefix: true,
+			auth: { kind: 'entra_mi', scope: 'https://ai.azure.com/.default' },
+			protocols: ['rest', 'sse'],
+		})
+
+		gateway.store.createRoute({
+			id: 'mai',
+			name: 'Foundry MAI',
+			modelName: 'mai-transcribe-1',
+			prefix: '/mai',
+			upstreamHost,
+			stripPrefix: true,
+			auth: { kind: 'entra_mi', scope: 'https://ai.azure.com/.default' },
+			allowedPathPrefixes: ['/speechtotext'],
+			protocols: ['multipart', 'websocket'],
+		})
+
+		gateway.store.createRoute({
+			id: 'maas',
+			name: 'Gemini MaaS',
+			modelName: 'gemini-2.5-pro',
+			prefix: '/maas',
+			upstreamHost,
+			stripPrefix: true,
+			auth: {
+				kind: 'upstream_key',
+				secretEnv: 'GEMINI_UPSTREAM_KEY',
+				headerMode: 'x-goog-api-key',
+			},
+			protocols: ['rest', 'sse'],
+		})
+
+		gateway.store.createRoute({
+			id: 'broken-maas',
+			name: 'Unconfigured MaaS',
+			prefix: '/broken-maas',
+			upstreamHost,
+			stripPrefix: true,
+			auth: {
+				kind: 'upstream_key',
+				secretEnv: 'MISSING_SECRET_ENV',
+				headerMode: 'api-key',
+			},
+		})
+
+		proxyKey = gateway.store.createKey({
+			name: 'Full Test Key',
+			owner: 'speedo-dev',
+			allowedRoutes: ['*'],
+		}).plaintextKey
+
+		restrictedKey = gateway.store.createKey({
+			name: 'MAI Only Key',
+			owner: 'ci-runner',
+			allowedRoutes: ['mai'],
+			rpmLimit: 2,
+		}).plaintextKey
+	})
+
+	afterAll(() => {
+		gateway.stop()
+		upstream.stop(true)
+	})
+
+	test('exposes /healthz and /api/live without authentication', async () => {
+		const res1 = await fetch(`${gateway.baseUrl}/healthz`)
+		expect(res1.status).toBe(200)
+		const body1 = (await res1.json()) as { ok: boolean; db: string }
+		expect(body1.ok).toBe(true)
+		expect(body1.db).toBe('ok')
+
+		const res2 = await fetch(`${gateway.baseUrl}/api/live`)
+		expect(res2.status).toBe(200)
+	})
+
+	test('proxies JSON REST with identity translation and strips inbound credentials', async () => {
+		const res = await fetch(
+			`${gateway.baseUrl}/models/v1/chat/completions?api-version=2025-01-01`,
+			{
+				method: 'POST',
+				headers: {
+					authorization: `Bearer ${proxyKey}`,
+					'content-type': 'application/json',
+				},
+				body: JSON.stringify({ model: 'gpt-4o', messages: [{ role: 'user', content: 'hi' }] }),
+			},
+		)
+
+		expect(res.status).toBe(200)
+		const payload = (await res.json()) as Record<string, unknown>
+		expect(payload.path).toBe('/v1/chat/completions')
+		expect(payload.query).toBe('?api-version=2025-01-01')
+		expect(payload.authHeader).toBe('Bearer entra-token-for-https://ai.azure.com/.default')
+		expect(payload.inboundApiKey).toBeNull()
+		expect(payload.inboundXApiKey).toBeNull()
+		expect(payload.receivedBody).toEqual({
+			model: 'gpt-4o',
+			messages: [{ role: 'user', content: 'hi' }],
+		})
+	})
+
+	test('streams SSE chunks without buffering and preserves streaming headers', async () => {
+		const res = await fetch(`${gateway.baseUrl}/models/v1/stream`, {
+			headers: { 'api-key': proxyKey },
+		})
+
+		expect(res.status).toBe(200)
+		expect(res.headers.get('content-type')).toContain('text/event-stream')
+		expect(res.headers.get('cache-control')).toContain('no-cache')
+		expect(res.headers.get('x-accel-buffering')).toBe('no')
+
+		const chunks: string[] = []
+		const reader = res.body?.getReader()
+		const decoder = new TextDecoder()
+		expect(reader).toBeDefined()
+		while (reader) {
+			const { done, value } = await reader.read()
+			if (done) break
+			chunks.push(decoder.decode(value))
+		}
+		expect(chunks.join('')).toContain('data: chunk-1')
+		expect(chunks.join('')).toContain('data: chunk-2')
+		expect(chunks.join('')).toContain('data: [DONE]')
+	})
+
+	test('streams multipart/form-data audio uploads with exact boundary and bytes', async () => {
+		const wavBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00])
+		const form = new FormData()
+		form.append('model', 'mai-transcribe-1')
+		form.append('audio', new Blob([wavBytes], { type: 'audio/wav' }), 'sample.wav')
+
+		const res = await fetch(`${gateway.baseUrl}/mai/speechtotext/transcriptions:transcribe`, {
+			method: 'POST',
+			headers: { 'api-key': proxyKey },
+			body: form,
+		})
+
+		expect(res.status).toBe(200)
+		const payload = (await res.json()) as Record<string, unknown>
+		expect(String(payload.contentType)).toContain('multipart/form-data; boundary=')
+		expect(payload.model).toBe('mai-transcribe-1')
+		expect(payload.audioLength).toBe(8)
+		expect(payload.firstFourBytes).toEqual([0x52, 0x49, 0x46, 0x46])
+		expect(payload.authHeader).toBe('Bearer entra-token-for-https://ai.azure.com/.default')
+		expect(payload.apiKeyHeader).toBeNull()
+	})
+
+	test('injects upstream_key secrets and returns 502 cleanly if secret env is missing', async () => {
+		const okRes = await fetch(`${gateway.baseUrl}/maas/maas-echo`, {
+			headers: { 'x-api-key': proxyKey },
+		})
+		expect(okRes.status).toBe(200)
+		expect(await okRes.json()).toEqual({
+			googKey: 'secret-gemini-val',
+			authHeader: null,
+			inboundXApiKey: null,
+		})
+
+		const missingRes = await fetch(`${gateway.baseUrl}/broken-maas/anything`, {
+			headers: { 'api-key': proxyKey },
+		})
+		expect(missingRes.status).toBe(502)
+	})
+
+	test('does not follow upstream HTTP redirects (anti-SSRF redirect: manual)', async () => {
+		const res = await fetch(`${gateway.baseUrl}/models/v1/redirect-trap`, {
+			headers: { 'api-key': proxyKey },
+			redirect: 'manual',
+		})
+		expect(res.status).toBe(302)
+		expect(res.headers.get('location')).toBe('https://evil.example/ssrf-target')
+	})
+
+	test('enforces route scope, allowedPathPrefixes, IP rules, and RPM limits', async () => {
+		// Route forbidden for restrictedKey
+		const forbiddenRoute = await fetch(`${gateway.baseUrl}/models/v1/chat/completions`, {
+			method: 'POST',
+			headers: { 'api-key': restrictedKey },
+			body: '{}',
+		})
+		expect(forbiddenRoute.status).toBe(403)
+
+		// Sub-path outside allowedPathPrefixes on /mai
+		const forbiddenSubPath = await fetch(`${gateway.baseUrl}/mai/forbidden/endpoint`, {
+			headers: { 'api-key': restrictedKey },
+		})
+		expect(forbiddenSubPath.status).toBe(403)
+
+		// RPM limit (2 rpm) on restrictedKey
+		const r1 = await fetch(`${gateway.baseUrl}/mai/speechtotext/ok1`, {
+			headers: { 'api-key': restrictedKey },
+		})
+		const r2 = await fetch(`${gateway.baseUrl}/mai/speechtotext/ok2`, {
+			headers: { 'api-key': restrictedKey },
+		})
+		const r3 = await fetch(`${gateway.baseUrl}/mai/speechtotext/ok3`, {
+			headers: { 'api-key': restrictedKey },
+		})
+		expect(r1.status).toBe(404) // reached upstream (which returned 404)
+		expect(r2.status).toBe(404)
+		expect(r3.status).toBe(429)
+		expect(Number(r3.headers.get('retry-after'))).toBeGreaterThan(0)
+
+		// Enable global IP allowlist denying 198.51.100.77
+		gateway.store.updateSettings({ enforceIpAllowlist: true, trustProxyHeaders: true })
+		gateway.store.createIpRule({ cidr: '127.0.0.1/32', label: 'Local', mode: 'allow' })
+
+		const blockedIp = await fetch(`${gateway.baseUrl}/models/v1/stream`, {
+			headers: {
+				'api-key': proxyKey,
+				'x-forwarded-for': '198.51.100.77',
+			},
+		})
+		expect(blockedIp.status).toBe(403)
+
+		// Verify audit logs never leak raw proxy keys or upstream secrets
+		const joinedAudit = auditLines.join('\n')
+		expect(joinedAudit).not.toContain(proxyKey)
+		expect(joinedAudit).not.toContain('secret-gemini-val')
+		expect(joinedAudit).not.toContain('entra-token-for')
+	})
+})
