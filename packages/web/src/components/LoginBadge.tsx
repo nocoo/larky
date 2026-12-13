@@ -117,7 +117,7 @@ export function LoginBadge({
 									}}
 								/>
 								<div className="flex items-center gap-2">
-									<LarkyLogo size={16} inverted />
+									<LarkyLogo size={18} />
 									<span className="text-basalt-md font-semibold text-basalt-primary-foreground">
 										Larky
 									</span>
@@ -138,8 +138,8 @@ export function LoginBadge({
 
 						<div className="flex flex-1 flex-col px-6 pt-6">
 							<div className="flex shrink-0 flex-col items-center">
-								<div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-basalt-secondary p-3 ring-1 ring-basalt-border">
-									<LarkyLogo size={40} />
+								<div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-basalt-secondary p-2 ring-1 ring-basalt-border">
+									<LarkyLogo size={56} />
 								</div>
 
 								<h1 className="mt-5 shrink-0 text-basalt-xl font-semibold text-basalt-foreground">
