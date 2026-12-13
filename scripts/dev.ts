@@ -4,7 +4,7 @@ const children = [
 		env: {
 			...process.env,
 			HOST: process.env.HOST ?? '127.0.0.1',
-			PORT: process.env.PORT ?? '37070',
+			PORT: process.env.PORT ?? '37071',
 		},
 	}),
 	Bun.spawn(['bun', 'run', '--cwd', 'packages/web', 'dev'], {

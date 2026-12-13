@@ -124,7 +124,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 	const env = options.env ?? (process.env as Record<string, string | undefined>)
 	const dbPath = options.dbPath ?? env.LARKY_DB_PATH ?? './data/larky.db'
 	const host = options.host ?? env.HOST ?? '127.0.0.1'
-	const port = options.port ?? Number(env.PORT ?? 37070)
+	const port = options.port ?? Number(env.PORT ?? 37071)
 	const allowLoopbackUpstream =
 		options.allowLoopbackUpstream ?? env.LARKY_ALLOW_LOOPBACK_UPSTREAM === 'true'
 	const staticDir = options.staticDir

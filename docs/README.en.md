@@ -23,7 +23,7 @@ bun install
 bun run dev
 ```
 
-In development, the Vite Admin UI runs at `http://127.0.0.1:7070/admin/` and proxies `/api` and `/healthz` to the gateway server on `http://127.0.0.1:37070`.
+In development, the Vite Admin UI runs at `http://127.0.0.1:7071/admin/` and proxies `/api` and `/healthz` to the gateway server on `http://127.0.0.1:37071`.
 
 Common verification and build commands:
 

@@ -23,7 +23,7 @@ bun install
 bun run dev
 ```
 
-开发态 Vite 管理台运行于 `http://127.0.0.1:7070/admin/`，代理转发至本地网关服务 `http://127.0.0.1:37070`。
+开发态 Vite 管理台运行于 `http://127.0.0.1:7071/admin/`（本机 Caddy 域名 `https://larky.dev.hexly.ai/admin/`），代理转发至本地网关服务 `http://127.0.0.1:37071`。
 
 常用校验与构建命令：
 
