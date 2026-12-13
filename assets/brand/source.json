@@ -1,0 +1,29 @@
+{
+	"study": "https://github.com/nocoo/hexly.ai/tree/main/artwork/logo-family/larky/2026-12-13-03",
+	"localStudy": "artwork/logo-family/larky/2026-12-13-03",
+	"finishing": "01",
+	"model": "gpt-image-2.5-sunburst",
+	"nativeSize": 2048,
+	"adoptedSize": 1024,
+	"rawSha256": "1a2b56f52ba6d958e7fd44cfc5bde216aca12076212665d3809df88b6995dc96",
+	"textureStudy": "artwork/brands/larky/texture-studies/2026-12-13-gpt-01",
+	"masters": [
+		{
+			"path": "logo.png",
+			"sha256": "5c51a1f015815ccb0ca328fc4577ce93da2462e8dc780836b824fcaec09fc3e4"
+		},
+		{
+			"path": "assets/brand/icon.png",
+			"sha256": "1daea737f757d6c48dfcce4c71f8bee4a360a1ddcc7e2144dc3dee79c784b405"
+		},
+		{
+			"path": "assets/brand/icon-rounded.png",
+			"sha256": "940fb08dda875ed047e6446d7979a62eae863a61f989576558dab457c4aaaafe"
+		}
+	],
+	"placement": {
+		"scale": 1,
+		"offsetAt2048": [0, 0],
+		"note": "Native 2048x2048 bird portrait extracted cleanly at finishing/01 and exported at 1024x1024 with meadow ryegrass and clover habitat texture."
+	}
+}
