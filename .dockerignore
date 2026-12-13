@@ -1,0 +1,14 @@
+.git
+.DS_Store
+node_modules
+**/node_modules
+data
+coverage
+dist
+packages/web/dist
+.env
+.env.*
+*.db
+*.db-shm
+*.db-wal
+*.log
