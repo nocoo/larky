@@ -7,6 +7,10 @@ node_modules/
 # Build & coverage
 dist/
 coverage/
+data/
+*.db
+*.db-shm
+*.db-wal
 
 # Local environment & secrets
 .env

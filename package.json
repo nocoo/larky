@@ -1,0 +1,31 @@
+{
+	"name": "larky",
+	"version": "0.2.0",
+	"private": true,
+	"type": "module",
+	"packageManager": "bun@1.4.0",
+	"workspaces": ["packages/*"],
+	"scripts": {
+		"typecheck": "tsc --noEmit",
+		"lint": "biome check --error-on-warnings .",
+		"format": "biome check --write .",
+		"check": "biome check --error-on-warnings . && tsc --noEmit",
+		"dev": "bun run scripts/dev.ts",
+		"dev:server": "bun --watch packages/server/src/main.ts",
+		"dev:web": "bun run --cwd packages/web dev",
+		"start": "bun packages/server/src/main.ts",
+		"build": "bun run --cwd packages/web build",
+		"test": "bun test packages/shared/tests packages/server/tests/unit packages/web/tests/unit packages/server/tests/integration",
+		"test:unit": "bun test packages/shared/tests packages/server/tests/unit packages/web/tests/unit --coverage",
+		"test:integration": "bun test packages/server/tests/integration",
+		"azure:plan": "bun run scripts/deploy-azure.ts plan",
+		"azure:provision": "bun run scripts/deploy-azure.ts provision",
+		"azure:build": "bun run scripts/deploy-azure.ts build",
+		"azure:deploy": "bun run scripts/deploy-azure.ts deploy"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "1.9.4",
+		"@types/bun": "^1.2.4",
+		"typescript": "^5.8.2"
+	}
+}
