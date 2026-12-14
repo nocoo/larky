@@ -103,20 +103,20 @@ export function LoginBadge({
 					<div
 						data-basalt-surface-root=""
 						data-testid="login-badge"
-						className="relative flex w-72 max-w-full flex-col overflow-hidden rounded-2xl bg-basalt-card ring-1 ring-basalt-border/80 animate-basalt-tab-in motion-reduce:animate-none"
+						className="relative flex aspect-[54/86] w-[17rem] max-w-full flex-col overflow-hidden rounded-2xl bg-basalt-card ring-1 ring-basalt-border/80 animate-basalt-tab-in motion-reduce:animate-none"
 						style={{ boxShadow: BADGE_CARD_SHADOW }}
 					>
-						<div className="bg-basalt-primary px-5 py-4">
+						<div className="bg-basalt-primary px-4 py-3.5">
 							<div className="flex items-center justify-between">
 								<div
-									className="h-4 w-8 rounded-full bg-basalt-background/80"
+									className="h-3.5 w-7 rounded-full bg-basalt-background/80"
 									aria-hidden="true"
 									style={{
 										boxShadow:
 											'inset 0 1.5px 3px rgba(0,0,0,0.35), inset 0 -0.5px 1px rgba(255,255,255,0.1)',
 									}}
 								/>
-								<div className="flex items-center gap-2">
+								<div className="flex items-center gap-1.5">
 									<LarkyLogo size={18} />
 									<span className="text-basalt-md font-semibold text-basalt-primary-foreground">
 										Larky
@@ -136,7 +136,7 @@ export function LoginBadge({
 							</div>
 						</div>
 
-						<div className="flex flex-col items-center px-5 py-6">
+						<div className="flex flex-1 flex-col items-center justify-center px-5 py-5">
 							<div className="size-24 shrink-0 overflow-hidden rounded-full ring-2 ring-basalt-border shadow-basalt-control">
 								<img
 									src="/admin/login-mark.png"
@@ -158,7 +158,7 @@ export function LoginBadge({
 							</div>
 
 							{error ? (
-								<Banner tone="danger" size="sm" description={error} className="mt-4 w-full" />
+								<Banner tone="danger" size="sm" description={error} className="mt-3 w-full" />
 							) : null}
 
 							<div className="my-5 h-px w-full bg-basalt-border" />
