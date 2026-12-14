@@ -536,6 +536,61 @@ function readExistingAcaSecret(cfg: DeployConfig, secretName: string): string {
 	return res.stdout?.trim() ?? ''
 }
 
+type ExistingAcaState = {
+	customDomains: Array<{ name: string; bindingType?: string; certificateId?: string }>
+	publicOrigin: string
+}
+
+function readExistingAcaState(cfg: DeployConfig): ExistingAcaState {
+	const res = spawnSync(
+		'az',
+		[
+			'containerapp',
+			'show',
+			'-g',
+			cfg.resourceGroup,
+			'-n',
+			cfg.appName,
+			'--subscription',
+			cfg.subscriptionId,
+			'--only-show-errors',
+			'-o',
+			'json',
+		],
+		{ encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+	)
+	if (res.status !== 0 || !res.stdout?.trim()) {
+		return { customDomains: [], publicOrigin: '' }
+	}
+	try {
+		const parsed = JSON.parse(res.stdout) as {
+			properties?: {
+				configuration?: {
+					ingress?: {
+						customDomains?: Array<{
+							name: string
+							bindingType?: string
+							certificateId?: string
+						}> | null
+					}
+				}
+				template?: {
+					containers?: Array<{
+						env?: Array<{ name?: string; value?: string }>
+					}>
+				}
+			}
+		}
+		const customDomains = parsed.properties?.configuration?.ingress?.customDomains ?? []
+		const env = parsed.properties?.template?.containers?.[0]?.env ?? []
+		const publicOrigin =
+			env.find((entry) => entry.name === 'LARKY_PUBLIC_ORIGIN')?.value?.trim() ?? ''
+		return { customDomains, publicOrigin }
+	} catch {
+		return { customDomains: [], publicOrigin: '' }
+	}
+}
+
 function deploy(cfg: DeployConfig): void {
 	const sha = process.env.IMAGE_TAG?.trim() || getGitSha()
 	const cae = azJson<{ id: string; properties: { defaultDomain: string } }>(cfg, [
@@ -573,10 +628,12 @@ function deploy(cfg: DeployConfig): void {
 		`larky:${sha}`,
 	])
 
+	const exists = azExists(cfg, ['containerapp', 'show', '-g', cfg.resourceGroup, '-n', cfg.appName])
+	const existingState = exists ? readExistingAcaState(cfg) : { customDomains: [], publicOrigin: '' }
 	const origin =
 		process.env.LARKY_PUBLIC_ORIGIN?.trim() ||
+		existingState.publicOrigin ||
 		`https://${cfg.appName}.${cae.properties.defaultDomain}`
-	const exists = azExists(cfg, ['containerapp', 'show', '-g', cfg.resourceGroup, '-n', cfg.appName])
 
 	const existingAuthSecret = exists ? readExistingAcaSecret(cfg, 'auth-secret') : ''
 	const existingAdminToken = exists ? readExistingAcaSecret(cfg, 'admin-token') : ''
@@ -654,6 +711,9 @@ function deploy(cfg: DeployConfig): void {
 					targetPort: 8080,
 					transport: 'auto',
 					traffic: [{ latestRevision: true, weight: 100 }],
+					...(existingState.customDomains.length > 0
+						? { customDomains: existingState.customDomains }
+						: {}),
 				},
 				registries: [{ server: acr.loginServer, identity: uami.id }],
 			},

@@ -28,6 +28,20 @@ bun run azure:build
 bun run azure:deploy
 ```
 
+## Custom Domain (Cloudflare Orange Cloud + Origin CA)
+
+To expose the Container App behind Cloudflare Full (Strict) TLS (mirroring `ai-arsenal`):
+
+1. Ensure the target Cloudflare zone SSL/TLS mode is `strict`.
+2. Generate an RSA 2048 private key + CSR locally in a `0700` temp directory, then issue a 15-year Origin CA certificate with `cf ssl origin-ca-certificates create --body '{"csr":...,"hostnames":["<custom-host>"],"request_type":"origin-rsa","requested_validity":5475}'`.
+3. Create DNS records via `cf dns records create`:
+   - `TXT asuid.<custom-host>` = `"<customDomainVerificationId>"` (`proxied: false`)
+   - `CNAME <custom-host>` -> `<larky-app-fqdn>` (`proxied: false` temporarily while ACA validates ownership)
+4. Upload the combined PEM (`origin.key` + `origin.crt`) to the ACA environment with `az containerapp env certificate upload -g <rg> -n <cae> --certificate-name <custom-host> --certificate-file bundle.pem`, then delete the local temp directory containing the private key.
+5. Add and bind the hostname on ACA: `az containerapp hostname add` + `az containerapp hostname bind --certificate <custom-host> --environment <cae>`.
+6. Enable Cloudflare proxy (`proxied: true`) on the `CNAME` record via `cf dns records edit`.
+7. Set `LARKY_PUBLIC_ORIGIN=https://<custom-host>` on the Container App (and in local `.env.production`). `scripts/deploy-azure.ts` automatically preserves existing `customDomains` and `LARKY_PUBLIC_ORIGIN` across subsequent redeployments.
+
 ## Entra App Redirect URI
 
-Add `https://<larky-app-fqdn>/auth/callback` under **Microsoft Entra ID → App registrations → `<AUTH_MICROSOFT_ENTRA_ID_ID>` → Authentication → Single-page application → Redirect URIs**.
+Add `https://<public-host>/auth/callback` under **Microsoft Entra ID → App registrations → `<AUTH_MICROSOFT_ENTRA_ID_ID>` → Authentication → Single-page application → Redirect URIs**.

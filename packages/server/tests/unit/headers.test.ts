@@ -88,5 +88,15 @@ describe('gateway headers and IP extraction', () => {
 			headers: { 'x-real-ip': '198.51.100.7' },
 		})
 		expect(extractClientIp(reqNoXff, '127.0.0.1', true)).toBe('198.51.100.7')
+
+		const reqCf = new Request('https://larky.test/mai', {
+			headers: {
+				'cf-connecting-ip': '198.51.100.42',
+				'x-forwarded-for': '203.0.113.5, 10.0.0.1',
+				'x-real-ip': '198.51.100.7',
+			},
+		})
+		expect(extractClientIp(reqCf, '127.0.0.1', true)).toBe('198.51.100.42')
+		expect(extractClientIp(reqCf, '127.0.0.1', false)).toBe('127.0.0.1')
 	})
 })

@@ -87,6 +87,12 @@ export function extractClientIp(
 	trustProxyHeaders: boolean,
 ): string {
 	if (trustProxyHeaders) {
+		const cfIp = req.headers.get('cf-connecting-ip')?.trim()
+		if (cfIp) {
+			const normalized = normalizeIp(cfIp)
+			if (normalized) return normalized
+		}
+
 		const xff = req.headers.get('x-forwarded-for')
 		if (xff) {
 			const first = xff.split(',')[0]?.trim()
