@@ -75,7 +75,7 @@ export function LoginBadge({
 
 	return (
 		<main className="basalt-ui relative flex min-h-dvh flex-col bg-basalt-background">
-			<div className="flex flex-1 items-center justify-center px-basalt-layout py-16">
+			<div className="flex flex-1 items-center justify-center px-basalt-layout py-12">
 				<div
 					className="pointer-events-none absolute inset-0"
 					aria-hidden="true"
@@ -103,7 +103,7 @@ export function LoginBadge({
 					<div
 						data-basalt-surface-root=""
 						data-testid="login-badge"
-						className="relative flex min-h-[calc(18rem*86/54)] w-72 max-w-full flex-col overflow-hidden rounded-2xl bg-basalt-card ring-1 ring-basalt-border/80 animate-basalt-tab-in motion-reduce:animate-none"
+						className="relative flex w-80 max-w-full flex-col overflow-hidden rounded-2xl bg-basalt-card ring-1 ring-basalt-border/80 animate-basalt-tab-in motion-reduce:animate-none"
 						style={{ boxShadow: BADGE_CARD_SHADOW }}
 					>
 						<div className="bg-basalt-primary px-5 py-4">
@@ -122,52 +122,64 @@ export function LoginBadge({
 										Larky
 									</span>
 								</div>
-								<span className="text-[10px] font-medium uppercase tracking-widest text-basalt-primary-foreground/70">
+								<span className="text-basalt-xs font-medium uppercase tracking-widest text-basalt-primary-foreground/75">
 									ADMIN
 								</span>
 							</div>
 							<div className="mt-3 flex items-center justify-between">
-								<span className="font-mono text-[9px] tracking-wider text-basalt-primary-foreground/50">
+								<span className="font-mono text-basalt-xs tracking-wider text-basalt-primary-foreground/60">
 									{badgeDateId}
 								</span>
-								<div className="h-6">
+								<div className="h-5">
 									<Barcode />
 								</div>
 							</div>
 						</div>
 
-						<div className="flex flex-1 flex-col px-6 pt-6">
-							<div className="flex shrink-0 flex-col items-center">
-								<div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-basalt-secondary p-2 ring-1 ring-basalt-border">
-									<LarkyLogo size={56} />
-								</div>
-
-								<h1 className="mt-5 shrink-0 text-basalt-xl font-semibold text-basalt-foreground">
-									Welcome to Larky
-								</h1>
-								<p className="mt-1.5 shrink-0 text-center text-basalt-sm text-basalt-muted-foreground">
-									Azure AI identity-translating gateway.
-								</p>
-
-								{error ? (
-									<Banner tone="danger" size="sm" description={error} className="mt-3 w-full" />
-								) : null}
+						<div className="flex flex-col items-center px-6 py-7">
+							<div className="size-24 shrink-0 overflow-hidden rounded-full ring-2 ring-basalt-border shadow-basalt-control">
+								<img
+									src="/admin/login-mark.png"
+									alt=""
+									width={96}
+									height={96}
+									aria-hidden="true"
+									className="size-full object-cover"
+								/>
 							</div>
 
-							<div className="mt-5 h-px w-full shrink-0 bg-basalt-border" />
+							<div className="mt-4 flex flex-col items-center gap-1 text-center">
+								<h1 className="text-basalt-xl font-semibold tracking-tight text-basalt-foreground">
+									Welcome to Larky
+								</h1>
+								<p className="text-basalt-sm text-basalt-muted-foreground">
+									Azure AI identity-translating gateway.
+								</p>
+							</div>
 
-							<div className="my-4 w-full shrink-0">
+							{error ? (
+								<Banner tone="danger" size="sm" description={error} className="mt-4 w-full" />
+							) : null}
+
+							<div className="my-5 h-px w-full bg-basalt-border" />
+
+							<div className="flex w-full flex-col gap-2.5">
 								{hasEntra ? (
-									<Button
-										type="button"
-										variant="outline"
-										className="w-full"
-										icon={<MicrosoftMark />}
-										loading={entraPending}
-										onClick={() => void handleEntraSignIn()}
-									>
-										Sign in with Microsoft
-									</Button>
+									<>
+										<Button
+											type="button"
+											variant="outline"
+											className="w-full"
+											icon={<MicrosoftMark />}
+											loading={entraPending}
+											onClick={() => void handleEntraSignIn()}
+										>
+											Sign in with Microsoft
+										</Button>
+										<p className="text-center text-basalt-xs text-basalt-muted-foreground">
+											Authorized Microsoft Entra principals only.
+										</p>
+									</>
 								) : (
 									<p className="text-center text-basalt-xs text-basalt-muted-foreground">
 										Browser sign-in requires Microsoft Entra ID. Configure Entra settings or use
@@ -177,13 +189,13 @@ export function LoginBadge({
 							</div>
 						</div>
 
-						<div className="mt-auto flex shrink-0 items-center justify-center gap-1.5 border-t border-basalt-border bg-basalt-secondary/50 px-5 py-2.5">
+						<div className="flex shrink-0 items-center justify-center gap-2 border-t border-basalt-border bg-basalt-secondary/50 px-5 py-3">
 							<div
-								className={`h-1.5 w-1.5 animate-pulse rounded-full motion-reduce:animate-none ${
+								className={`h-2 w-2 animate-pulse rounded-full motion-reduce:animate-none ${
 									hasEntra ? 'bg-basalt-success' : 'bg-basalt-warning'
 								}`}
 							/>
-							<p className="whitespace-nowrap text-[10px] text-basalt-muted-foreground">
+							<p className="whitespace-nowrap text-basalt-xs text-basalt-muted-foreground">
 								{hasEntra ? 'Microsoft Entra ID · HttpOnly Session' : 'Entra ID Not Configured'}
 							</p>
 						</div>
