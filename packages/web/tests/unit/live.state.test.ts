@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AdminLiveTelemetryResponse } from '@larky/shared'
 import {
+	computeBandwidthChartGeometry,
 	computeCallerQuota,
 	computeDonutSegments,
 	computeModelWorkload,
@@ -101,6 +102,10 @@ describe('live traffic ViewModel', () => {
 				avgLatencyMs: 90,
 				p95LatencyMs: 180,
 				peakActive: 2,
+				bytesIn: 2400,
+				bytesOut: 8200,
+				framesIn: 6,
+				framesOut: 14,
 			},
 			{
 				timestamp: '2026-01-01T00:00:10.000Z',
@@ -110,6 +115,10 @@ describe('live traffic ViewModel', () => {
 				avgLatencyMs: 65,
 				p95LatencyMs: 120,
 				peakActive: 3,
+				bytesIn: 5120,
+				bytesOut: 16400,
+				framesIn: 12,
+				framesOut: 28,
 			},
 		]
 
@@ -120,6 +129,19 @@ describe('live traffic ViewModel', () => {
 		expect(geom.latencyLinePath.startsWith('M ')).toBe(true)
 		expect(geom.latencyAreaPath.endsWith('Z')).toBe(true)
 		expect(geom.xLabels.length).toBeGreaterThanOrEqual(2)
+
+		const inGeom = computeBandwidthChartGeometry(series, 'inbound', 600, 200)
+		expect(inGeom.maxBytes).toBe(8192)
+		expect(inGeom.maxFrames).toBe(12)
+		expect(inGeom.bars[1]?.bytes).toBe(5120)
+		expect(inGeom.bars[1]?.frames).toBe(12)
+		expect(inGeom.framesLinePath.startsWith('M ')).toBe(true)
+
+		const outGeom = computeBandwidthChartGeometry(series, 'outbound', 600, 200)
+		expect(outGeom.maxBytes).toBe(32768)
+		expect(outGeom.maxFrames).toBe(28)
+		expect(outGeom.bars[0]?.bytes).toBe(8200)
+		expect(outGeom.bars[1]?.frames).toBe(28)
 
 		const donut = computeDonutSegments([
 			{ id: 'rest', label: 'REST', value: 15, active: 0, color: 'c1' },

@@ -20,6 +20,8 @@ import {
 import { Code } from '@nocoo/basalt/components/code'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
+	type TimelineChartMode,
+	computeBandwidthChartGeometry,
 	computeDonutSegments,
 	computeStatusDistribution,
 	computeTimelineChartGeometry,
@@ -46,8 +48,10 @@ const STATUS_COLORS: Record<StatusTrafficStat['bucket'], string> = {
 
 export function TrafficTimelineChart({
 	series,
+	mode = 'connections',
 }: {
 	series: readonly TelemetryTimeBucket[]
+	mode?: TimelineChartMode
 }) {
 	const containerRef = useRef<HTMLDivElement | null>(null)
 	const [width, setWidth] = useState(640)
@@ -68,7 +72,245 @@ export function TrafficTimelineChart({
 	}, [])
 
 	const height = 196
-	const geom = useMemo(() => computeTimelineChartGeometry(series, width, height), [series, width])
+	const connGeom = useMemo(
+		() => computeTimelineChartGeometry(series, width, height),
+		[series, width],
+	)
+	const bwGeom = useMemo(
+		() =>
+			mode === 'connections' ? null : computeBandwidthChartGeometry(series, mode, width, height),
+		[series, mode, width],
+	)
+
+	if (bwGeom && mode !== 'connections') {
+		const isInbound = mode === 'inbound'
+		const barColor = isInbound ? chart.primary : chart.teal
+		const lineColor = isInbound ? chart.amber : chart.purple
+		const areaToken = isInbound ? 'chart-7' : 'chart-4'
+		const hoveredBar = hoveredIdx !== null ? (bwGeom.bars[hoveredIdx] ?? null) : null
+		const tooltipLeft = hoveredBar
+			? hoveredBar.centerX > width * 0.62
+				? Math.max(8, hoveredBar.centerX - 196)
+				: Math.min(width - 196, hoveredBar.centerX + 14)
+			: 0
+
+		return (
+			<ChartFrame
+				size="md"
+				ariaLabel={
+					isInbound
+						? 'Inbound bytes and frames per 10 seconds over the last 5 minutes'
+						: 'Outbound bytes and frames per 10 seconds over the last 5 minutes'
+				}
+				legend={
+					<ChartLegend
+						shape="bar"
+						items={[
+							{
+								key: 'bytes',
+								label: isInbound ? 'Inbound volume' : 'Outbound volume',
+								color: barColor,
+							},
+							{
+								key: 'frames',
+								label: isInbound ? 'Inbound frames' : 'Outbound frames',
+								color: lineColor,
+							},
+						]}
+					/>
+				}
+			>
+				<div
+					ref={containerRef}
+					className="relative h-full w-full select-none"
+					onMouseLeave={() => setHoveredIdx(null)}
+				>
+					<svg
+						width={width}
+						height={height}
+						viewBox={`0 0 ${width} ${height}`}
+						className="h-full w-full overflow-visible"
+						role="img"
+						aria-label={isInbound ? 'Inbound traffic chart' : 'Outbound traffic chart'}
+					>
+						<defs>
+							<linearGradient id={`bw-area-${gradientId}`} x1="0" y1="0" x2="0" y2="1">
+								<stop offset="0%" stopColor={withAlpha(areaToken, 0.22)} />
+								<stop offset="100%" stopColor={withAlpha(areaToken, 0.01)} />
+							</linearGradient>
+						</defs>
+
+						{bwGeom.byteTicks.map((tick, idx) => {
+							const ratio = bwGeom.maxBytes > 0 ? tick / bwGeom.maxBytes : 0
+							const y = bwGeom.plotBottom - ratio * bwGeom.plotHeight
+							const frameTick = bwGeom.frameTicks[idx] ?? 0
+							return (
+								<g key={tick}>
+									<line
+										x1={bwGeom.plotLeft}
+										y1={y}
+										x2={bwGeom.plotLeft + bwGeom.plotWidth}
+										y2={y}
+										stroke={chartAxis}
+										strokeOpacity={CHART_TYPE.gridOpacity}
+										strokeDasharray={CHART_TYPE.gridDash}
+									/>
+									<text
+										x={bwGeom.plotLeft - 8}
+										y={y + 4}
+										textAnchor="end"
+										fill={chartAxis}
+										fontSize="11"
+										className="tabular-nums"
+									>
+										{formatBytes(tick)}
+									</text>
+									<text
+										x={bwGeom.plotLeft + bwGeom.plotWidth + 8}
+										y={y + 4}
+										textAnchor="start"
+										fill={lineColor}
+										fillOpacity={0.85}
+										fontSize="11"
+										className="tabular-nums"
+									>
+										{frameTick}f
+									</text>
+								</g>
+							)
+						})}
+
+						{bwGeom.framesAreaPath ? (
+							<path d={bwGeom.framesAreaPath} fill={`url(#bw-area-${gradientId})`} />
+						) : null}
+
+						{bwGeom.bars.map((bar) => {
+							const isHovered = hoveredIdx === bar.index
+							const slotW = bwGeom.plotWidth / Math.max(1, bwGeom.bars.length)
+							return (
+								<g key={bar.bucket.timestamp}>
+									{isHovered ? (
+										<rect
+											x={bar.centerX - slotW / 2}
+											y={bwGeom.plotTop}
+											width={slotW}
+											height={bwGeom.plotHeight}
+											rx={4}
+											fill={withAlpha('foreground', 0.05)}
+										/>
+									) : null}
+									{bar.barHeight > 0 ? (
+										<rect
+											x={bar.x}
+											y={bar.barY}
+											width={bar.width}
+											height={bar.barHeight}
+											rx={3}
+											fill={barColor}
+											fillOpacity={isHovered ? 1 : 0.86}
+										/>
+									) : null}
+									<rect
+										x={bar.centerX - slotW / 2}
+										y={bwGeom.plotTop}
+										width={slotW}
+										height={bwGeom.plotHeight}
+										fill="transparent"
+										className="cursor-crosshair"
+										onMouseEnter={() => setHoveredIdx(bar.index)}
+									/>
+								</g>
+							)
+						})}
+
+						{bwGeom.framesLinePath ? (
+							<path
+								d={bwGeom.framesLinePath}
+								fill="none"
+								stroke={lineColor}
+								strokeWidth={2}
+								strokeLinecap="round"
+								strokeLinejoin="round"
+								className="pointer-events-none"
+							/>
+						) : null}
+
+						{hoveredBar ? (
+							<g className="pointer-events-none">
+								<line
+									x1={hoveredBar.centerX}
+									y1={bwGeom.plotTop}
+									x2={hoveredBar.centerX}
+									y2={bwGeom.plotBottom}
+									stroke={chartAxis}
+									strokeOpacity={0.35}
+									strokeWidth={1}
+								/>
+								<circle
+									cx={hoveredBar.centerX}
+									cy={hoveredBar.framesY}
+									r={4}
+									fill={lineColor}
+									stroke="hsl(var(--basalt-card))"
+									strokeWidth={2}
+								/>
+							</g>
+						) : null}
+
+						{bwGeom.xLabels.map((lbl) => (
+							<text
+								key={lbl.index}
+								x={lbl.x}
+								y={height - 4}
+								textAnchor={
+									lbl.index === 0 ? 'start' : lbl.index === series.length - 1 ? 'end' : 'middle'
+								}
+								fill={chartAxis}
+								fontSize="11"
+								className="tabular-nums"
+							>
+								{lbl.label}
+							</text>
+						))}
+					</svg>
+
+					{hoveredBar ? (
+						<div
+							className="pointer-events-none absolute top-2 z-20"
+							style={{ left: `${tooltipLeft}px` }}
+						>
+							<ChartTooltip>
+								<p className="mb-1.5 font-mono text-basalt-xs font-semibold text-basalt-popover-foreground">
+									{formatBucketClock(hoveredBar.bucket.timestamp)}
+								</p>
+								<div className="flex flex-col gap-1">
+									<ChartTooltipRow
+										label={isInbound ? 'Inbound' : 'Outbound'}
+										value={formatBytes(hoveredBar.bytes)}
+										color={barColor}
+									/>
+									<ChartTooltipRow label="Frames" value={hoveredBar.frames} color={lineColor} />
+									<ChartTooltipDivider />
+									<ChartTooltipRow
+										label="Requests"
+										value={hoveredBar.bucket.requests}
+										color={chart.primary}
+									/>
+									<ChartTooltipRow
+										label="Peak active"
+										value={hoveredBar.bucket.peakActive}
+										color={chart.green}
+									/>
+								</div>
+							</ChartTooltip>
+						</div>
+					) : null}
+				</div>
+			</ChartFrame>
+		)
+	}
+
+	const geom = connGeom
 
 	const hoveredBar = hoveredIdx !== null ? (geom.bars[hoveredIdx] ?? null) : null
 	const tooltipLeft = hoveredBar

@@ -156,6 +156,10 @@ export class LiveTelemetryTracker {
 	private readonly active = new Map<string, InternalActiveConnection>()
 	private readonly events: CompletedTelemetryEvent[] = []
 	private readonly bucketPeakActive = new Map<number, number>()
+	private readonly bucketTraffic = new Map<
+		number,
+		{ bytesIn: number; bytesOut: number; framesIn: number; framesOut: number }
+	>()
 	private readonly subscribers = new Set<() => void>()
 	private notifyTimer: ReturnType<typeof setTimeout> | null = null
 	private totalFramesIn = 0
@@ -188,6 +192,37 @@ export class LiveTelemetryTracker {
 				this.bucketPeakActive.delete(bucketTs)
 			}
 		}
+		for (const bucketTs of this.bucketTraffic.keys()) {
+			if (bucketTs < oldestBucket) {
+				this.bucketTraffic.delete(bucketTs)
+			}
+		}
+	}
+
+	private addBucketTraffic(
+		nowMs: number,
+		delta: { bytesIn: number; bytesOut: number; framesIn: number; framesOut: number },
+	): void {
+		if (
+			delta.bytesIn === 0 &&
+			delta.bytesOut === 0 &&
+			delta.framesIn === 0 &&
+			delta.framesOut === 0
+		) {
+			return
+		}
+		const bucketTs = this.bucketStartMs(nowMs)
+		const prev = this.bucketTraffic.get(bucketTs) ?? {
+			bytesIn: 0,
+			bytesOut: 0,
+			framesIn: 0,
+			framesOut: 0,
+		}
+		prev.bytesIn += delta.bytesIn
+		prev.bytesOut += delta.bytesOut
+		prev.framesIn += delta.framesIn
+		prev.framesOut += delta.framesOut
+		this.bucketTraffic.set(bucketTs, prev)
 	}
 
 	private recordActiveWatermark(nowMs: number): void {
@@ -270,6 +305,7 @@ export class LiveTelemetryTracker {
 		if (bytesIn > 0) {
 			this.totalFramesIn += 1
 			this.totalBytesIn += bytesIn
+			this.addBucketTraffic(nowMs, { bytesIn, bytesOut: 0, framesIn: 1, framesOut: 0 })
 		}
 		this.recordActiveWatermark(nowMs)
 		this.scheduleNotify()
@@ -315,6 +351,7 @@ export class LiveTelemetryTracker {
 		this.totalFramesOut += framesOut
 		this.totalBytesIn += bytesIn
 		this.totalBytesOut += bytesOut
+		this.addBucketTraffic(this.now(), { bytesIn, bytesOut, framesIn, framesOut })
 
 		const conn = this.active.get(id)
 		if (conn) {
@@ -466,6 +503,7 @@ export class LiveTelemetryTracker {
 
 		const bucketData = Array.from({ length: bucketCount }, (_, idx) => {
 			const tsMs = firstBucketMs + idx * stepMs
+			const io = this.bucketTraffic.get(tsMs)
 			return {
 				tsMs,
 				requests: 0,
@@ -473,6 +511,10 @@ export class LiveTelemetryTracker {
 				wsSessions: 0,
 				latencies: [] as number[],
 				peakActive: this.bucketPeakActive.get(tsMs) ?? 0,
+				bytesIn: io?.bytesIn ?? 0,
+				bytesOut: io?.bytesOut ?? 0,
+				framesIn: io?.framesIn ?? 0,
+				framesOut: io?.framesOut ?? 0,
 			}
 		})
 
@@ -603,6 +645,10 @@ export class LiveTelemetryTracker {
 				avgLatencyMs,
 				p95LatencyMs: percentile(b.latencies, 0.95),
 				peakActive: b.peakActive,
+				bytesIn: b.bytesIn,
+				bytesOut: b.bytesOut,
+				framesIn: b.framesIn,
+				framesOut: b.framesOut,
 			}
 		})
 

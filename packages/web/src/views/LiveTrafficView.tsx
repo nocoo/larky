@@ -33,6 +33,7 @@ import {
 } from '../services/admin-api.ts'
 import {
 	type ConnectionFilter,
+	type TimelineChartMode,
 	computeCallerQuota,
 	computeModelWorkload,
 	computeRouteWorkload,
@@ -80,6 +81,7 @@ export function LiveTrafficView() {
 	const [loading, setLoading] = useState(true)
 	const [error, setError] = useState('')
 	const [filter, setFilter] = useState<ConnectionFilter>('all')
+	const [timelineMode, setTimelineMode] = useState<TimelineChartMode>('connections')
 	const [workloadView, setWorkloadView] = useState<'models' | 'routes'>('models')
 
 	const refreshNow = useCallback(async () => {
@@ -308,23 +310,48 @@ export function LiveTrafficView() {
 								className="flex flex-wrap items-center justify-between gap-basalt-space-md"
 							>
 								<div className="flex min-w-0 flex-col gap-0.5">
-									<LayerCard.Title>Throughput &amp; Latency Timeline</LayerCard.Title>
+									<LayerCard.Title>
+										{timelineMode === 'connections'
+											? 'Throughput & Latency Timeline'
+											: timelineMode === 'inbound'
+												? 'Inbound Traffic Timeline'
+												: 'Outbound Traffic Timeline'}
+									</LayerCard.Title>
 									<LayerCard.Description>
-										5-minute rolling stream in {snapshot.bucketSeconds}s intervals.
+										{timelineMode === 'connections'
+											? `5-minute rolling stream in ${snapshot.bucketSeconds}s intervals.`
+											: timelineMode === 'inbound'
+												? `Client → Larky bytes & frames per ${snapshot.bucketSeconds}s interval.`
+												: `Larky → Client bytes & frames per ${snapshot.bucketSeconds}s interval.`}
 									</LayerCard.Description>
 								</div>
-								<div className="flex items-center gap-basalt-space-sm">
-									<Badge tone="neutral">Peak {snapshot.summary.peakActive} conc.</Badge>
-									<Badge tone="info">
-										{(
-											snapshot.summary.totalFramesIn + snapshot.summary.totalFramesOut
-										).toLocaleString()}{' '}
-										frames
-									</Badge>
+								<div className="flex flex-wrap items-center gap-basalt-space-sm">
+									<SegmentControl
+										value={timelineMode}
+										onValueChange={(next) => setTimelineMode(next as TimelineChartMode)}
+										options={[
+											{ value: 'connections', label: 'Connections' },
+											{ value: 'inbound', label: 'Inbound' },
+											{ value: 'outbound', label: 'Outbound' },
+										]}
+									/>
+									{timelineMode === 'connections' ? (
+										<Badge tone="neutral">Peak {snapshot.summary.peakActive} conc.</Badge>
+									) : timelineMode === 'inbound' ? (
+										<Badge tone="info">
+											IN {formatBytes(snapshot.summary.totalBytesIn)} ·{' '}
+											{snapshot.summary.totalFramesIn.toLocaleString()}f
+										</Badge>
+									) : (
+										<Badge tone="info">
+											OUT {formatBytes(snapshot.summary.totalBytesOut)} ·{' '}
+											{snapshot.summary.totalFramesOut.toLocaleString()}f
+										</Badge>
+									)}
 								</div>
 							</LayerCard.Header>
 							<LayerCard.Body>
-								<TrafficTimelineChart series={snapshot.series} />
+								<TrafficTimelineChart series={snapshot.series} mode={timelineMode} />
 							</LayerCard.Body>
 						</LayerCard>
 

@@ -10,6 +10,7 @@ import type {
 } from '@larky/shared'
 
 export type ConnectionFilter = 'all' | 'websocket' | 'http'
+export type TimelineChartMode = 'connections' | 'inbound' | 'outbound'
 
 export function formatBytes(bytes: number): string {
 	if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
@@ -194,6 +195,138 @@ export function computeTimelineChartGeometry(
 		bars,
 		latencyLinePath,
 		latencyAreaPath,
+	}
+}
+
+export interface BandwidthBarGeometry {
+	index: number
+	x: number
+	width: number
+	centerX: number
+	bytes: number
+	frames: number
+	barHeight: number
+	barY: number
+	framesY: number
+	bucket: TelemetryTimeBucket
+}
+
+export interface BandwidthChartGeometry {
+	plotLeft: number
+	plotTop: number
+	plotWidth: number
+	plotHeight: number
+	plotBottom: number
+	maxBytes: number
+	maxFrames: number
+	byteTicks: number[]
+	frameTicks: number[]
+	xLabels: Array<{ index: number; x: number; label: string }>
+	bars: BandwidthBarGeometry[]
+	framesLinePath: string
+	framesAreaPath: string
+}
+
+function niceByteCeil(rawBytes: number): number {
+	if (rawBytes <= 1024) return 1024
+	const pow = 2 ** Math.ceil(Math.log2(rawBytes))
+	return Math.max(1024, pow)
+}
+
+export function computeBandwidthChartGeometry(
+	series: readonly TelemetryTimeBucket[],
+	direction: 'inbound' | 'outbound',
+	width = 640,
+	height = 200,
+): BandwidthChartGeometry {
+	const plotLeft = 56
+	const plotRight = 46
+	const plotTop = 12
+	const plotBottomPad = 24
+	const plotWidth = Math.max(100, width - plotLeft - plotRight)
+	const plotHeight = Math.max(60, height - plotTop - plotBottomPad)
+	const plotBottom = plotTop + plotHeight
+
+	const rawMaxBytes = series.reduce(
+		(m, b) => Math.max(m, direction === 'inbound' ? b.bytesIn : b.bytesOut),
+		0,
+	)
+	const maxBytes = niceByteCeil(rawMaxBytes)
+
+	const rawMaxFrames = series.reduce(
+		(m, b) => Math.max(m, direction === 'inbound' ? b.framesIn : b.framesOut),
+		0,
+	)
+	const maxFrames = Math.max(4, Math.ceil(rawMaxFrames / 4) * 4)
+
+	const byteTicks = [0, Math.round(maxBytes / 2), maxBytes]
+	const frameTicks = [0, Math.round(maxFrames / 2), maxFrames]
+
+	const count = Math.max(1, series.length)
+	const slotW = plotWidth / count
+	const barW = Math.max(4, Math.min(18, slotW * 0.62))
+
+	const bars: BandwidthBarGeometry[] = series.map((bucket, index) => {
+		const centerX = plotLeft + index * slotW + slotW / 2
+		const x = centerX - barW / 2
+		const bytes = direction === 'inbound' ? bucket.bytesIn : bucket.bytesOut
+		const frames = direction === 'inbound' ? bucket.framesIn : bucket.framesOut
+		const barHeight = (bytes / maxBytes) * plotHeight
+		const barY = plotBottom - barHeight
+		const framesY = plotBottom - (frames / maxFrames) * plotHeight
+		return {
+			index,
+			x,
+			width: barW,
+			centerX,
+			bytes,
+			frames,
+			barHeight,
+			barY,
+			framesY,
+			bucket,
+		}
+	})
+
+	let framesLinePath = ''
+	let framesAreaPath = ''
+	const firstBar = bars[0]
+	const lastBar = bars[bars.length - 1]
+	if (firstBar && lastBar) {
+		const points = bars.map((b) => `${b.centerX.toFixed(1)},${b.framesY.toFixed(1)}`)
+		framesLinePath = `M ${points.join(' L ')}`
+		framesAreaPath = `${framesLinePath} L ${lastBar.centerX.toFixed(1)},${plotBottom.toFixed(1)} L ${firstBar.centerX.toFixed(1)},${plotBottom.toFixed(1)} Z`
+	}
+
+	const labelIndices = new Set<number>()
+	if (series.length > 0) {
+		labelIndices.add(0)
+		labelIndices.add(Math.floor((series.length - 1) * 0.33))
+		labelIndices.add(Math.floor((series.length - 1) * 0.66))
+		labelIndices.add(series.length - 1)
+	}
+	const xLabels = Array.from(labelIndices)
+		.sort((a, b) => a - b)
+		.map((idx) => ({
+			index: idx,
+			x: bars[idx]?.centerX ?? plotLeft,
+			label: formatBucketClock(series[idx]?.timestamp ?? ''),
+		}))
+
+	return {
+		plotLeft,
+		plotTop,
+		plotWidth,
+		plotHeight,
+		plotBottom,
+		maxBytes,
+		maxFrames,
+		byteTicks,
+		frameTicks,
+		xLabels,
+		bars,
+		framesLinePath,
+		framesAreaPath,
 	}
 }
 

@@ -217,6 +217,10 @@ export interface TelemetryTimeBucket {
 	avgLatencyMs: number
 	p95LatencyMs: number
 	peakActive: number
+	bytesIn: number
+	bytesOut: number
+	framesIn: number
+	framesOut: number
 }
 
 export interface ProtocolTrafficStat {
