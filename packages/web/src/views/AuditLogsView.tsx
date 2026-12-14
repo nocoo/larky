@@ -17,6 +17,7 @@ import { toast } from '@nocoo/basalt/components/toast'
 import { RefreshCw, Search, X } from '@nocoo/basalt/icons'
 import { useCallback, useEffect, useState } from 'react'
 import { fetchAuditLogs, updateSettings } from '../services/admin-api.ts'
+import { formatResolvedModel } from '../viewmodels/live.state.ts'
 
 function statusTone(code: number): 'success' | 'warning' | 'danger' | 'neutral' {
 	if (code >= 500) return 'danger'
@@ -128,6 +129,19 @@ export function AuditLogsView({
 					<span className="text-basalt-muted-foreground">—</span>
 				),
 			sortValue: (row) => row.routeId ?? '',
+		},
+		{
+			id: 'model',
+			header: 'Model',
+			accessor: (row) => {
+				const model = formatResolvedModel(row.requestedModel, row.responseModel)
+				return model ? (
+					<TagBadge name={model} />
+				) : (
+					<span className="text-basalt-muted-foreground">—</span>
+				)
+			},
+			sortValue: (row) => formatResolvedModel(row.requestedModel, row.responseModel) ?? '',
 		},
 		{
 			id: 'request',

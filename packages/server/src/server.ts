@@ -5,7 +5,12 @@ import type { Server } from 'bun'
 import rootPkg from '../../../package.json'
 import { handleAdminRequest } from './admin/api.ts'
 import { AdminAuthManager } from './admin/auth.ts'
-import { type EntraJwks, loadEntraConfig } from './admin/entra.ts'
+import {
+	type EntraJwks,
+	type GraphPhotoFetcher,
+	fetchEntraGraphPhoto,
+	loadEntraConfig,
+} from './admin/entra.ts'
 import { AuditLogger } from './audit.ts'
 import type { AzureBlobSqliteSync } from './db/blob-sync.ts'
 import { SqliteStore } from './db/store.ts'
@@ -13,6 +18,7 @@ import { SlidingWindowRateLimiter, authorizeGatewayRequest } from './gateway/aut
 import { MissingUpstreamSecretError, resolveUpstreamCredential } from './gateway/credentials.ts'
 import { extractClientIp, extractInboundApiKey } from './gateway/headers.ts'
 import { proxyHttpRequest } from './gateway/http-proxy.ts'
+import { extractModelFromRequestMeta } from './gateway/model-inspector.ts'
 import { buildUpstreamUrl } from './gateway/router.ts'
 import { ManagedIdentityTokenCache, type TokenFetcher } from './gateway/token-cache.ts'
 import { type WsSessionData, createWebSocketProxyHandler } from './gateway/ws-proxy.ts'
@@ -36,6 +42,7 @@ export interface AdminRequestContext {
 	telemetry: LiveTelemetryTracker
 	rateLimiter: SlidingWindowRateLimiter
 	tokenCache: ManagedIdentityTokenCache
+	graphPhotoFetcher: GraphPhotoFetcher
 	registerStreamCloser: (closer: () => void) => () => void
 }
 
@@ -52,6 +59,7 @@ export interface LarkyServerOptions {
 	tokenCache?: ManagedIdentityTokenCache
 	tokenFetcher?: TokenFetcher
 	jwksFetcher?: (url: string) => Promise<EntraJwks>
+	graphPhotoFetcher?: GraphPhotoFetcher
 	blobSync?: AzureBlobSqliteSync
 	auditWriteLine?: (line: string) => void
 	adminHandler?: AdminRequestHandler
@@ -214,12 +222,14 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					telemetry,
 					rateLimiter,
 					tokenCache,
+					graphPhotoFetcher: options.graphPhotoFetcher ?? fetchEntraGraphPhoto,
 					registerStreamCloser,
 				})
 				const isConfigMutation =
 					res.ok &&
 					(req.method === 'POST' || req.method === 'PATCH' || req.method === 'DELETE') &&
-					!url.pathname.startsWith('/api/admin/auth/') &&
+					url.pathname !== '/api/admin/auth/login' &&
+					url.pathname !== '/api/admin/auth/logout' &&
 					url.pathname !== '/api/admin/ip-rules/check'
 				if (isConfigMutation && options.blobSync) {
 					options.blobSync.scheduleSync(store)
@@ -245,6 +255,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 
 			// 4. Gateway Proxy Pipeline (HTTP / SSE / Multipart / WebSocket)
 			const wsRequested = isWebSocketUpgrade(req)
+			let requestedModel = extractModelFromRequestMeta(url, req.headers)
 			const inboundKey = extractInboundApiKey(req.headers)
 			const authz = authorizeGatewayRequest({
 				pathname: url.pathname,
@@ -263,6 +274,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					requestId,
 					owner: authz.owner,
 					routeId: authz.routeId,
+					requestedModel,
 					method: req.method,
 					path: url.pathname,
 					sourceIp,
@@ -276,6 +288,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					kind: wsRequested ? 'websocket' : classifyInboundHttpKind(req.headers),
 					owner: authz.owner,
 					routeId: authz.routeId,
+					requestedModel,
 					statusCode: authz.status,
 					upstreamLatencyMs: 0,
 					totalMs,
@@ -287,6 +300,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 			}
 
 			store.touchKeyLastUsed(authz.key.id)
+			requestedModel = extractModelFromRequestMeta(url, req.headers, authz.forwardedPath)
 
 			let credential: Awaited<ReturnType<typeof resolveUpstreamCredential>>
 			try {
@@ -301,6 +315,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					requestId,
 					owner: authz.key.owner,
 					routeId: authz.route.id,
+					requestedModel,
 					method: req.method,
 					path: url.pathname,
 					sourceIp,
@@ -314,6 +329,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					kind: wsRequested ? 'websocket' : classifyInboundHttpKind(req.headers),
 					owner: authz.key.owner,
 					routeId: authz.route.id,
+					requestedModel,
 					statusCode: 502,
 					upstreamLatencyMs: 0,
 					totalMs,
@@ -343,6 +359,10 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 						requestId,
 						owner: authz.key.owner,
 						routeId: authz.route.id,
+						requestedModel,
+						responseModel: null,
+						inTextFramesSniffed: 0,
+						outTextFramesSniffed: 0,
 						sourceIp,
 						path: url.pathname,
 						upstreamUrl,
@@ -371,6 +391,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 				state: 'connecting',
 				owner: authz.key.owner,
 				routeId: authz.route.id,
+				requestedModel,
 				method: req.method,
 				path: url.pathname,
 				sourceIp,
@@ -378,25 +399,41 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 			})
 
 			try {
-				const { response, upstreamLatencyMs } = await proxyHttpRequest(req, {
+				const {
+					response,
+					upstreamLatencyMs,
+					responseModel: headerModel,
+				} = await proxyHttpRequest(req, {
 					route: authz.route,
 					forwardedPath: authz.forwardedPath,
 					search: url.search,
 					credential,
 					allowInsecureLoopback: allowLoopbackUpstream,
+					onRequestedModel(model) {
+						if (!requestedModel) {
+							requestedModel = model
+							telemetry.updateConnection(requestId, { requestedModel: model })
+							store.updateAuditLogModels(requestId, { requestedModel: model })
+						}
+					},
 				})
 
+				let responseModel = headerModel
 				const finalKind = classifyResponseHttpKind(initialKind, response.headers)
 				telemetry.updateConnection(requestId, {
 					kind: finalKind,
 					state: 'streaming',
 					upstreamLatencyMs,
+					requestedModel,
+					responseModel,
 				})
 
 				audit.log({
 					requestId,
 					owner: authz.key.owner,
 					routeId: authz.route.id,
+					requestedModel,
+					responseModel,
 					method: req.method,
 					path: url.pathname,
 					sourceIp,
@@ -408,6 +445,13 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 				})
 
 				return wrapResponseStreamForTelemetry(response, {
+					onResponseModel(model) {
+						if (!responseModel) {
+							responseModel = model
+							telemetry.updateConnection(requestId, { responseModel: model })
+							store.updateAuditLogModels(requestId, { requestedModel, responseModel: model })
+						}
+					},
 					onChunk(byteLength) {
 						telemetry.recordTraffic(requestId, { framesOut: 1, bytesOut: byteLength })
 					},
@@ -416,6 +460,8 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 							statusCode: response.status,
 							upstreamLatencyMs,
 							totalMs: Math.round(performance.now() - reqStart),
+							requestedModel,
+							responseModel,
 						})
 					},
 				})
@@ -425,11 +471,13 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					statusCode: 502,
 					upstreamLatencyMs: 0,
 					totalMs,
+					requestedModel,
 				})
 				audit.log({
 					requestId,
 					owner: authz.key.owner,
 					routeId: authz.route.id,
+					requestedModel,
 					method: req.method,
 					path: url.pathname,
 					sourceIp,

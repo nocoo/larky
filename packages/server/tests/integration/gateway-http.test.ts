@@ -252,6 +252,10 @@ describe('Gateway HTTP / SSE / Multipart pass-through integration', () => {
 		expect(payload.firstFourBytes).toEqual([0x52, 0x49, 0x46, 0x46])
 		expect(payload.authHeader).toBe('Bearer entra-token-for-https://ai.azure.com/.default')
 		expect(payload.apiKeyHeader).toBeNull()
+
+		const logs = gateway.store.listAuditLogs({ limit: 10 })
+		expect(logs.some((l) => l.requestedModel === 'mai-transcribe-1')).toBe(true)
+		expect(logs.some((l) => l.requestedModel === 'gpt-4o')).toBe(true)
 	})
 
 	test('injects upstream_key secrets and returns 502 cleanly if secret env is missing', async () => {

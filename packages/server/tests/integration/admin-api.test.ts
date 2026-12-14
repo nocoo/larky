@@ -331,6 +331,7 @@ describe('Admin REST API & Live Gateway Hot-Reload integration', () => {
 			return `${h}.${b}.${Buffer.from(sig).toString('base64url')}`
 		}
 
+		const fakeJpeg = new Uint8Array(64).fill(0xff)
 		const entraServer = createLarkyServer({
 			host: '127.0.0.1',
 			port: 0,
@@ -342,6 +343,8 @@ describe('Admin REST API & Live Gateway Hot-Reload integration', () => {
 				LARKY_AUTH_SECRET: 'entra-int-secret',
 			},
 			jwksFetcher: async () => ({ keys: [jwk] }),
+			graphPhotoFetcher: async (token) =>
+				token === 'graph-user-read-token' ? { contentType: 'image/jpeg', data: fakeJpeg } : null,
 			auditWriteLine: () => {},
 		})
 
@@ -381,7 +384,7 @@ describe('Admin REST API & Live Gateway Hot-Reload integration', () => {
 			const okRes = await fetch(`${entraServer.baseUrl}/api/admin/auth/entra/session`, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ id_token: validJwt }),
+				body: JSON.stringify({ id_token: validJwt, access_token: 'graph-user-read-token' }),
 			})
 			expect(okRes.status).toBe(200)
 			const cookie = (okRes.headers.get('set-cookie') ?? '').split(';')[0] ?? ''
@@ -393,6 +396,14 @@ describe('Admin REST API & Live Gateway Hot-Reload integration', () => {
 			).json()) as AdminAuthStatus
 			expect(authedStatus.authenticated).toBe(true)
 			expect(authedStatus.user?.email).toBe('admin@example.com')
+			expect(authedStatus.user?.avatarUrl).toContain('/api/admin/auth/avatar?v=')
+
+			const avatarRes = await fetch(`${entraServer.baseUrl}/api/admin/auth/avatar`, {
+				headers: { cookie },
+			})
+			expect(avatarRes.status).toBe(200)
+			expect(avatarRes.headers.get('content-type')).toBe('image/jpeg')
+			expect((await avatarRes.arrayBuffer()).byteLength).toBe(64)
 
 			const overviewRes = await fetch(`${entraServer.baseUrl}/api/admin/overview`, {
 				headers: { cookie },

@@ -5,6 +5,8 @@ export interface AuditEventInput {
 	requestId: string
 	owner: string | null
 	routeId: string | null
+	requestedModel?: string | null
+	responseModel?: string | null
 	method: string
 	path: string
 	sourceIp: string
@@ -37,6 +39,8 @@ export class AuditLogger {
 			requestId: event.requestId,
 			owner: event.owner,
 			routeId: event.routeId,
+			requestedModel: event.requestedModel ?? null,
+			responseModel: event.responseModel ?? null,
 			method: event.method,
 			path: sanitizedPath,
 			sourceIp: event.sourceIp,

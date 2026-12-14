@@ -12,6 +12,7 @@ import { SectionRule } from '@nocoo/basalt/components/section-rule'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { Activity, AlertTriangle, Cpu, KeyRound, RefreshCw, ShieldCheck } from '@nocoo/basalt/icons'
+import { formatResolvedModel } from '../viewmodels/live.state.ts'
 import type { AdminRoute } from '../viewmodels/navigation.state.ts'
 import { buildOverviewMetrics, formatUptime } from '../viewmodels/overview.state.ts'
 
@@ -80,6 +81,19 @@ export function OverviewView({
 					<span className="text-basalt-muted-foreground">—</span>
 				),
 			sortValue: (row) => row.routeId ?? '',
+		},
+		{
+			id: 'model',
+			header: 'Model',
+			accessor: (row) => {
+				const model = formatResolvedModel(row.requestedModel, row.responseModel)
+				return model ? (
+					<TagBadge name={model} />
+				) : (
+					<span className="text-basalt-muted-foreground">—</span>
+				)
+			},
+			sortValue: (row) => formatResolvedModel(row.requestedModel, row.responseModel) ?? '',
 		},
 		{
 			id: 'request',

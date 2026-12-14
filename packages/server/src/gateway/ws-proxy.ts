@@ -1,13 +1,19 @@
 import type { ServerWebSocket, WebSocketHandler } from 'bun'
 import type { AuditLogger } from '../audit.ts'
 import type { LiveTelemetryTracker } from '../telemetry.ts'
+import { extractModelFromText } from './model-inspector.ts'
 
 const MAX_PENDING_FRAMES = 1024
+const MAX_SNIFF_TEXT_FRAMES = 12
 
 export interface WsSessionData {
 	requestId: string
 	owner: string
 	routeId: string
+	requestedModel: string | null
+	responseModel: string | null
+	inTextFramesSniffed: number
+	outTextFramesSniffed: number
 	sourceIp: string
 	path: string
 	upstreamUrl: string
@@ -47,6 +53,8 @@ function recordSessionAudit(
 		requestId: data.requestId,
 		owner: data.owner,
 		routeId: data.routeId,
+		requestedModel: data.requestedModel,
+		responseModel: data.responseModel,
 		method: 'GET',
 		path: data.path,
 		sourceIp: data.sourceIp,
@@ -60,6 +68,8 @@ function recordSessionAudit(
 		statusCode,
 		upstreamLatencyMs: data.upstreamLatencyMs,
 		totalMs,
+		requestedModel: data.requestedModel,
+		responseModel: data.responseModel,
 	})
 }
 
@@ -90,6 +100,8 @@ export function createWebSocketProxyHandler(
 				state: 'connecting',
 				owner: data.owner,
 				routeId: data.routeId,
+				requestedModel: data.requestedModel,
+				responseModel: data.responseModel,
 				method: 'GET',
 				path: data.path,
 				sourceIp: data.sourceIp,
@@ -120,6 +132,14 @@ export function createWebSocketProxyHandler(
 			upstream.addEventListener('message', (event) => {
 				if (ws.readyState !== 1) return
 				if (typeof event.data === 'string') {
+					if (!data.responseModel && data.outTextFramesSniffed < MAX_SNIFF_TEXT_FRAMES) {
+						data.outTextFramesSniffed++
+						const detected = extractModelFromText(event.data)
+						if (detected) {
+							data.responseModel = detected
+							telemetry?.updateConnection(data.requestId, { responseModel: detected })
+						}
+					}
 					telemetry?.recordTraffic(data.requestId, {
 						framesOut: 1,
 						bytesOut: Buffer.byteLength(event.data, 'utf8'),
@@ -157,6 +177,18 @@ export function createWebSocketProxyHandler(
 
 		message(ws: ServerWebSocket<WsSessionData>, message: string | Buffer) {
 			const data = ws.data
+			if (
+				typeof message === 'string' &&
+				!data.requestedModel &&
+				data.inTextFramesSniffed < MAX_SNIFF_TEXT_FRAMES
+			) {
+				data.inTextFramesSniffed++
+				const detected = extractModelFromText(message)
+				if (detected) {
+					data.requestedModel = detected
+					telemetry?.updateConnection(data.requestId, { requestedModel: detected })
+				}
+			}
 			const frame: string | Uint8Array =
 				typeof message === 'string' ? message : new Uint8Array(message)
 			const bytesIn =

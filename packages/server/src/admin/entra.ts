@@ -222,3 +222,34 @@ export class EntraJwksCache {
 		return jwks
 	}
 }
+
+export interface GraphPhotoPayload {
+	contentType: string
+	data: Uint8Array
+}
+
+export type GraphPhotoFetcher = (accessToken: string) => Promise<GraphPhotoPayload | null>
+
+const MAX_AVATAR_BYTES = 256 * 1024
+
+export async function fetchEntraGraphPhoto(
+	accessToken: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<GraphPhotoPayload | null> {
+	const token = accessToken.trim()
+	if (!token) return null
+	try {
+		const res = await fetchImpl('https://graph.microsoft.com/v1.0/me/photos/96x96/$value', {
+			headers: { Authorization: `Bearer ${token}` },
+			signal: AbortSignal.timeout(4000),
+		})
+		if (!res.ok) return null
+		const contentType = res.headers.get('content-type')?.split(';')[0]?.trim() || 'image/jpeg'
+		if (!contentType.startsWith('image/')) return null
+		const buf = new Uint8Array(await res.arrayBuffer())
+		if (buf.byteLength < 32 || buf.byteLength > MAX_AVATAR_BYTES) return null
+		return { contentType, data: buf }
+	} catch {
+		return null
+	}
+}

@@ -3,6 +3,7 @@ import type {
 	ActiveConnectionSnapshot,
 	AdminLiveTelemetryResponse,
 	CallerTrafficStat,
+	ModelTrafficStat,
 	RouteTrafficStat,
 	StatusTrafficStat,
 	TelemetryTimeBucket,
@@ -51,6 +52,16 @@ export function protocolLabel(kind: ActiveConnectionKind): string {
 		case 'rest':
 			return 'REST'
 	}
+}
+
+export function formatResolvedModel(
+	requestedModel?: string | null,
+	responseModel?: string | null,
+): string | null {
+	const req = requestedModel?.trim() || null
+	const res = responseModel?.trim() || null
+	if (req && res && req !== res) return `${req} → ${res}`
+	return res ?? req
 }
 
 export function filterActiveConnections(
@@ -277,6 +288,29 @@ export function computeRouteWorkload(routes: readonly RouteTrafficStat[]): Route
 	})
 }
 
+export interface ModelWorkloadRow extends ModelTrafficStat {
+	sharePercent: number
+	errorRatePercent: number
+	meterTone: 'default' | 'warning' | 'danger'
+}
+
+export function computeModelWorkload(models: readonly ModelTrafficStat[]): ModelWorkloadRow[] {
+	const maxReqs = models.reduce((m, r) => Math.max(m, r.requests), 0)
+	return models.map((item) => {
+		const sharePercent =
+			maxReqs > 0 ? Math.round((item.requests / maxReqs) * 100) : item.active > 0 ? 100 : 0
+		const errorRatePercent = item.requests > 0 ? Math.round((item.errors / item.requests) * 100) : 0
+		const meterTone =
+			errorRatePercent >= 25 ? 'danger' : errorRatePercent >= 5 ? 'warning' : 'default'
+		return {
+			...item,
+			sharePercent,
+			errorRatePercent,
+			meterTone,
+		}
+	})
+}
+
 export interface CallerQuotaRow extends CallerTrafficStat {
 	utilizationPercent: number
 	meterTone: 'default' | 'auto'
@@ -322,7 +356,8 @@ export interface TopologyLane {
 export function computeTopologyModel(snapshot: AdminLiveTelemetryResponse): {
 	callers: TopologyLane[]
 	routes: TopologyLane[]
-	activeLinks: Array<{ owner: string; routeId: string; count: number; hasWs: boolean }>
+	targetKind: 'models' | 'routes'
+	activeLinks: Array<{ owner: string; targetId: string; count: number; hasWs: boolean }>
 } {
 	const callers: TopologyLane[] = snapshot.callers.slice(0, 5).map((c) => ({
 		id: c.owner,
@@ -333,24 +368,37 @@ export function computeTopologyModel(snapshot: AdminLiveTelemetryResponse): {
 		isLive: c.active > 0,
 	}))
 
-	const routes: TopologyLane[] = snapshot.routes.slice(0, 5).map((r) => ({
-		id: r.routeId,
-		label: r.name,
-		sublabel: r.prefix,
-		active: r.active,
-		requests: r.requests,
-		isLive: r.active > 0,
-	}))
+	const useModels = snapshot.models.length > 0
+	const routes: TopologyLane[] = useModels
+		? snapshot.models.slice(0, 5).map((m) => ({
+				id: m.model,
+				label: m.model,
+				sublabel: m.routeId ? `/${m.routeId}` : 'model',
+				active: m.active,
+				requests: m.requests,
+				isLive: m.active > 0,
+			}))
+		: snapshot.routes.slice(0, 5).map((r) => ({
+				id: r.routeId,
+				label: r.name,
+				sublabel: r.prefix,
+				active: r.active,
+				requests: r.requests,
+				isLive: r.active > 0,
+			}))
 
 	const linkMap = new Map<
 		string,
-		{ owner: string; routeId: string; count: number; hasWs: boolean }
+		{ owner: string; targetId: string; count: number; hasWs: boolean }
 	>()
 	for (const conn of snapshot.activeConnections) {
-		const key = `${conn.owner}::${conn.routeId}`
+		const targetId = useModels
+			? conn.responseModel || conn.requestedModel || conn.routeId
+			: conn.routeId
+		const key = `${conn.owner}::${targetId}`
 		const prev = linkMap.get(key) ?? {
 			owner: conn.owner,
-			routeId: conn.routeId,
+			targetId,
 			count: 0,
 			hasWs: false,
 		}
@@ -362,6 +410,7 @@ export function computeTopologyModel(snapshot: AdminLiveTelemetryResponse): {
 	return {
 		callers,
 		routes,
+		targetKind: useModels ? 'models' : 'routes',
 		activeLinks: Array.from(linkMap.values()),
 	}
 }

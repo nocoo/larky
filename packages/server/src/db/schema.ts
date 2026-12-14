@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 	request_id TEXT NOT NULL,
 	owner TEXT,
 	route_id TEXT,
+	requested_model TEXT,
+	response_model TEXT,
 	method TEXT NOT NULL,
 	path TEXT NOT NULL,
 	source_ip TEXT NOT NULL,
@@ -63,5 +65,13 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 	error_code TEXT
 );
 
+CREATE TABLE IF NOT EXISTS admin_avatars (
+	oid TEXT PRIMARY KEY,
+	content_type TEXT NOT NULL,
+	data BLOB NOT NULL,
+	updated_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_audit_logs_timestamp ON audit_logs (timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_request_id ON audit_logs (request_id);
 `

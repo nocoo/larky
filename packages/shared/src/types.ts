@@ -116,6 +116,8 @@ export interface AuditLogEntry {
 	requestId: string
 	owner: string | null
 	routeId: string | null
+	requestedModel?: string | null
+	responseModel?: string | null
 	method: string
 	path: string
 	sourceIp: string
@@ -151,6 +153,7 @@ export interface AdminSessionUser {
 	oid: string
 	email: string
 	name: string
+	avatarUrl?: string | null
 }
 
 export interface AdminAuthStatus {
@@ -192,6 +195,8 @@ export interface ActiveConnectionSnapshot {
 	state: ActiveConnectionState
 	owner: string
 	routeId: string
+	requestedModel?: string | null
+	responseModel?: string | null
 	method: string
 	path: string
 	sourceIp: string
@@ -230,6 +235,15 @@ export interface RouteTrafficStat {
 	name: string
 	prefix: string
 	enabled: boolean
+	active: number
+	requests: number
+	errors: number
+	avgLatencyMs: number
+}
+
+export interface ModelTrafficStat {
+	model: string
+	routeId: string | null
 	active: number
 	requests: number
 	errors: number
@@ -282,5 +296,6 @@ export interface AdminLiveTelemetryResponse {
 	protocols: ProtocolTrafficStat[]
 	statuses: StatusTrafficStat[]
 	routes: RouteTrafficStat[]
+	models: ModelTrafficStat[]
 	callers: CallerTrafficStat[]
 }

@@ -1,5 +1,6 @@
 import {
 	type AdminOverviewResponse,
+	type AdminSessionUser,
 	type GatewayRoute,
 	type GatewayRouteInput,
 	type GatewaySettings,
@@ -8,7 +9,20 @@ import {
 	type ProxyKeyUpdateInput,
 	evaluateIpAccess,
 } from '@larky/shared'
+import type { SqliteStore } from '../db/store.ts'
 import { type AdminRequestContext, LARKY_VERSION } from '../server.ts'
+
+function enrichUserAvatar(
+	store: SqliteStore,
+	user: AdminSessionUser | null,
+): AdminSessionUser | null {
+	if (!user) return null
+	const avatar = user.oid ? store.getAdminAvatar(user.oid) : null
+	return {
+		...user,
+		avatarUrl: avatar ? `/api/admin/auth/avatar?v=${encodeURIComponent(avatar.updatedAt)}` : null,
+	}
+}
 
 function errorResponse(status: number, code: string, message: string): Response {
 	return Response.json({ error: { code, message } }, { status })
@@ -70,6 +84,7 @@ export async function handleAdminRequest(ctx: AdminRequestContext): Promise<Resp
 		telemetry,
 		rateLimiter,
 		tokenCache,
+		graphPhotoFetcher,
 		registerStreamCloser,
 	} = ctx
 	const method = req.method.toUpperCase()
@@ -90,7 +105,7 @@ export async function handleAdminRequest(ctx: AdminRequestContext): Promise<Resp
 			authenticated: auth.isAuthenticated(req),
 			mode: auth.getMode(),
 			entra: auth.getPublicEntraConfig(inferredOrigin),
-			user: auth.getSessionUser(req),
+			user: enrichUserAvatar(store, auth.getSessionUser(req)),
 		})
 	}
 
@@ -100,7 +115,7 @@ export async function handleAdminRequest(ctx: AdminRequestContext): Promise<Resp
 		segments[2] === 'session' &&
 		method === 'POST'
 	) {
-		const body = await parseJsonBody<{ id_token?: string }>(req)
+		const body = await parseJsonBody<{ id_token?: string; access_token?: string }>(req)
 		if (!body.ok) return body.res
 		const idToken = body.data.id_token?.trim() ?? ''
 		if (!idToken) {
@@ -112,9 +127,20 @@ export async function handleAdminRequest(ctx: AdminRequestContext): Promise<Resp
 			return errorResponse(result.status, result.code, result.message)
 		}
 
+		const accessToken = body.data.access_token?.trim() ?? ''
+		if (accessToken && result.user.oid) {
+			const photo = await graphPhotoFetcher(accessToken)
+			if (photo) {
+				store.saveAdminAvatar(result.user.oid, photo.contentType, photo.data)
+			}
+		}
+
 		const headers = new Headers()
 		headers.set('set-cookie', auth.createSessionCookie(isSecureRequest(req, url), result.user))
-		return Response.json({ ok: true, user: result.user }, { status: 200, headers })
+		return Response.json(
+			{ ok: true, user: enrichUserAvatar(store, result.user) },
+			{ status: 200, headers },
+		)
 	}
 
 	if (segments[0] === 'auth' && segments[1] === 'login' && method === 'POST') {
@@ -141,6 +167,44 @@ export async function handleAdminRequest(ctx: AdminRequestContext): Promise<Resp
 	// ---- Require Admin Authentication Beyond This Point ----
 	if (!auth.isAuthenticated(req)) {
 		return errorResponse(401, 'admin_unauthorized', 'Admin authentication required')
+	}
+
+	// ---- Authenticated Admin Avatar (Entra Graph Photo) ----
+	if (segments[0] === 'auth' && segments[1] === 'avatar' && segments.length === 2) {
+		const sessionUser = auth.getSessionUser(req)
+		if (!sessionUser?.oid) {
+			return errorResponse(404, 'avatar_not_found', 'No user avatar available')
+		}
+		if (method === 'GET') {
+			const avatar = store.getAdminAvatar(sessionUser.oid)
+			if (!avatar) {
+				return errorResponse(404, 'avatar_not_found', 'User avatar not stored')
+			}
+			return new Response(new Uint8Array(avatar.data), {
+				status: 200,
+				headers: {
+					'content-type': avatar.contentType,
+					'cache-control': 'private, max-age=3600',
+				},
+			})
+		}
+		if (method === 'POST') {
+			const body = await parseJsonBody<{ access_token?: string }>(req)
+			if (!body.ok) return body.res
+			const accessToken = body.data.access_token?.trim() ?? ''
+			if (!accessToken) {
+				return errorResponse(400, 'missing_access_token', 'Missing Microsoft Graph access token')
+			}
+			const photo = await graphPhotoFetcher(accessToken)
+			if (!photo) {
+				return Response.json({ ok: false, avatarUrl: null })
+			}
+			const saved = store.saveAdminAvatar(sessionUser.oid, photo.contentType, photo.data)
+			return Response.json({
+				ok: true,
+				avatarUrl: `/api/admin/auth/avatar?v=${encodeURIComponent(saved.updatedAt)}`,
+			})
+		}
 	}
 
 	// ---- Overview ----

@@ -6,6 +6,7 @@ import type {
 	AuditLogEntry,
 	CallerTrafficStat,
 	GatewayRoute,
+	ModelTrafficStat,
 	ProtocolTrafficStat,
 	ProxyKeyRecord,
 	RouteTrafficStat,
@@ -13,6 +14,7 @@ import type {
 	TelemetryTimeBucket,
 } from '@larky/shared'
 import type { SlidingWindowRateLimiter } from './gateway/auth-guard.ts'
+import { createChunkModelSniffer } from './gateway/model-inspector.ts'
 import type { ManagedIdentityTokenCache } from './gateway/token-cache.ts'
 
 const MAX_RETAINED_EVENTS = 5000
@@ -24,6 +26,8 @@ interface InternalActiveConnection {
 	state: ActiveConnectionState
 	owner: string
 	routeId: string
+	requestedModel: string | null
+	responseModel: string | null
 	method: string
 	path: string
 	sourceIp: string
@@ -40,6 +44,8 @@ interface CompletedTelemetryEvent {
 	kind: ActiveConnectionKind
 	owner: string | null
 	routeId: string | null
+	requestedModel: string | null
+	responseModel: string | null
 	statusCode: number
 	upstreamLatencyMs: number
 	totalMs: number
@@ -91,12 +97,17 @@ export function wrapResponseStreamForTelemetry(
 	hooks: {
 		onChunk: (byteLength: number) => void
 		onComplete: () => void
+		onResponseModel?: (model: string) => void
 	},
 ): Response {
 	if (!response.body) {
 		hooks.onComplete()
 		return response
 	}
+
+	const sniffer = hooks.onResponseModel
+		? createChunkModelSniffer(response.headers.get('content-type') ?? '', hooks.onResponseModel)
+		: null
 
 	const reader = response.body.getReader()
 	let finished = false
@@ -116,6 +127,7 @@ export function wrapResponseStreamForTelemetry(
 					return
 				}
 				if (value) {
+					sniffer?.(value)
 					hooks.onChunk(value.byteLength)
 					controller.enqueue(value)
 				}
@@ -209,6 +221,8 @@ export class LiveTelemetryTracker {
 				kind: log.isWebSocket ? 'websocket' : 'rest',
 				owner: log.owner,
 				routeId: log.routeId,
+				requestedModel: log.requestedModel ?? null,
+				responseModel: log.responseModel ?? null,
 				statusCode: log.statusCode,
 				upstreamLatencyMs: log.upstreamLatencyMs,
 				totalMs: log.totalMs,
@@ -225,6 +239,8 @@ export class LiveTelemetryTracker {
 		kind: ActiveConnectionKind
 		owner: string
 		routeId: string
+		requestedModel?: string | null
+		responseModel?: string | null
 		method: string
 		path: string
 		sourceIp: string
@@ -239,6 +255,8 @@ export class LiveTelemetryTracker {
 			state: input.state ?? 'connecting',
 			owner: input.owner,
 			routeId: input.routeId,
+			requestedModel: input.requestedModel ?? null,
+			responseModel: input.responseModel ?? null,
 			method: input.method,
 			path: input.path,
 			sourceIp: input.sourceIp,
@@ -263,6 +281,8 @@ export class LiveTelemetryTracker {
 			kind?: ActiveConnectionKind
 			state?: ActiveConnectionState
 			upstreamLatencyMs?: number
+			requestedModel?: string | null
+			responseModel?: string | null
 		},
 	): void {
 		const conn = this.active.get(id)
@@ -272,6 +292,8 @@ export class LiveTelemetryTracker {
 		if (patch.upstreamLatencyMs !== undefined) {
 			conn.upstreamLatencyMs = Math.max(0, Math.round(patch.upstreamLatencyMs))
 		}
+		if (patch.requestedModel) conn.requestedModel = patch.requestedModel
+		if (patch.responseModel) conn.responseModel = patch.responseModel
 		this.scheduleNotify()
 	}
 
@@ -310,6 +332,8 @@ export class LiveTelemetryTracker {
 			statusCode: number
 			upstreamLatencyMs?: number
 			totalMs?: number
+			requestedModel?: string | null
+			responseModel?: string | null
 		},
 	): void {
 		const conn = this.active.get(id)
@@ -327,6 +351,8 @@ export class LiveTelemetryTracker {
 			kind: conn.kind,
 			owner: conn.owner,
 			routeId: conn.routeId,
+			requestedModel: outcome.requestedModel ?? conn.requestedModel,
+			responseModel: outcome.responseModel ?? conn.responseModel,
 			statusCode: outcome.statusCode,
 			upstreamLatencyMs,
 			totalMs,
@@ -340,6 +366,8 @@ export class LiveTelemetryTracker {
 		kind: ActiveConnectionKind
 		owner: string | null
 		routeId: string | null
+		requestedModel?: string | null
+		responseModel?: string | null
 		statusCode: number
 		upstreamLatencyMs: number
 		totalMs: number
@@ -350,6 +378,8 @@ export class LiveTelemetryTracker {
 			kind: event.kind,
 			owner: event.owner,
 			routeId: event.routeId,
+			requestedModel: event.requestedModel ?? null,
+			responseModel: event.responseModel ?? null,
 			statusCode: event.statusCode,
 			upstreamLatencyMs: Math.max(0, Math.round(event.upstreamLatencyMs)),
 			totalMs: Math.max(0, Math.round(event.totalMs)),
@@ -390,6 +420,7 @@ export class LiveTelemetryTracker {
 		let activeWs = 0
 		const activeByRoute = new Map<string, number>()
 		const activeByOwner = new Map<string, number>()
+		const activeByModel = new Map<string, { count: number; routeId: string | null }>()
 
 		for (const conn of this.active.values()) {
 			if (conn.kind === 'rest') activeRest++
@@ -399,6 +430,12 @@ export class LiveTelemetryTracker {
 
 			activeByRoute.set(conn.routeId, (activeByRoute.get(conn.routeId) ?? 0) + 1)
 			activeByOwner.set(conn.owner, (activeByOwner.get(conn.owner) ?? 0) + 1)
+			const resolvedModel = conn.responseModel || conn.requestedModel
+			if (resolvedModel) {
+				const prev = activeByModel.get(resolvedModel) ?? { count: 0, routeId: conn.routeId }
+				prev.count++
+				activeByModel.set(resolvedModel, prev)
+			}
 
 			activeList.push({
 				id: conn.id,
@@ -406,6 +443,8 @@ export class LiveTelemetryTracker {
 				state: conn.state,
 				owner: conn.owner,
 				routeId: conn.routeId,
+				requestedModel: conn.requestedModel,
+				responseModel: conn.responseModel,
 				method: conn.method,
 				path: conn.path,
 				sourceIp: conn.sourceIp,
@@ -450,6 +489,10 @@ export class LiveTelemetryTracker {
 			ws: 0,
 		}
 		const routeAgg = new Map<string, { requests: number; errors: number; latencySum: number }>()
+		const modelAgg = new Map<
+			string,
+			{ routeId: string | null; requests: number; errors: number; latencySum: number }
+		>()
 		const ownerAgg = new Map<
 			string,
 			{ requestsWindow: number; errorsWindow: number; lastMin: number }
@@ -501,6 +544,21 @@ export class LiveTelemetryTracker {
 				if (isError) prev.errors++
 				prev.latencySum += latencyMetric
 				routeAgg.set(ev.routeId, prev)
+			}
+
+			const resolvedModel = ev.responseModel || ev.requestedModel
+			if (resolvedModel) {
+				const prev = modelAgg.get(resolvedModel) ?? {
+					routeId: ev.routeId,
+					requests: 0,
+					errors: 0,
+					latencySum: 0,
+				}
+				prev.requests++
+				if (isError) prev.errors++
+				prev.latencySum += latencyMetric
+				if (!prev.routeId && ev.routeId) prev.routeId = ev.routeId
+				modelAgg.set(resolvedModel, prev)
 			}
 
 			if (ev.owner) {
@@ -596,6 +654,34 @@ export class LiveTelemetryTracker {
 			(a, b) => b.active - a.active || b.requests - a.requests || a.name.localeCompare(b.name),
 		)
 
+		const seenModels = new Set<string>()
+		const modelStats: ModelTrafficStat[] = []
+		for (const [model, agg] of modelAgg.entries()) {
+			seenModels.add(model)
+			modelStats.push({
+				model,
+				routeId: agg.routeId,
+				active: activeByModel.get(model)?.count ?? 0,
+				requests: agg.requests,
+				errors: agg.errors,
+				avgLatencyMs: agg.requests > 0 ? Math.round(agg.latencySum / agg.requests) : 0,
+			})
+		}
+		for (const [model, activeInfo] of activeByModel.entries()) {
+			if (seenModels.has(model)) continue
+			modelStats.push({
+				model,
+				routeId: activeInfo.routeId,
+				active: activeInfo.count,
+				requests: 0,
+				errors: 0,
+				avgLatencyMs: 0,
+			})
+		}
+		modelStats.sort(
+			(a, b) => b.active - a.active || b.requests - a.requests || a.model.localeCompare(b.model),
+		)
+
 		const callerByOwner = new Map<string, CallerTrafficStat>()
 		for (const key of deps.keys) {
 			const agg = ownerAgg.get(key.owner)
@@ -681,6 +767,7 @@ export class LiveTelemetryTracker {
 			protocols,
 			statuses,
 			routes: routeStats,
+			models: modelStats,
 			callers,
 		}
 	}

@@ -62,10 +62,23 @@ export function fetchAuthStatus(): Promise<AdminAuthStatus> {
 
 export function exchangeEntraIdToken(
 	idToken: string,
+	accessToken?: string | null,
 ): Promise<{ ok: boolean; user: AdminSessionUser }> {
 	return requestJson<{ ok: boolean; user: AdminSessionUser }>('/api/admin/auth/entra/session', {
 		method: 'POST',
-		body: JSON.stringify({ id_token: idToken }),
+		body: JSON.stringify({
+			id_token: idToken,
+			...(accessToken ? { access_token: accessToken } : {}),
+		}),
+	})
+}
+
+export function syncAdminAvatar(
+	accessToken: string,
+): Promise<{ ok: boolean; avatarUrl: string | null }> {
+	return requestJson<{ ok: boolean; avatarUrl: string | null }>('/api/admin/auth/avatar', {
+		method: 'POST',
+		body: JSON.stringify({ access_token: accessToken }),
 	})
 }
 

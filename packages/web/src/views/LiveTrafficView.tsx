@@ -34,10 +34,12 @@ import {
 import {
 	type ConnectionFilter,
 	computeCallerQuota,
+	computeModelWorkload,
 	computeRouteWorkload,
 	filterActiveConnections,
 	formatBytes,
 	formatDurationMs,
+	formatResolvedModel,
 	protocolLabel,
 } from '../viewmodels/live.state.ts'
 import { formatUptime } from '../viewmodels/overview.state.ts'
@@ -78,6 +80,7 @@ export function LiveTrafficView() {
 	const [loading, setLoading] = useState(true)
 	const [error, setError] = useState('')
 	const [filter, setFilter] = useState<ConnectionFilter>('all')
+	const [workloadView, setWorkloadView] = useState<'models' | 'routes'>('models')
 
 	const refreshNow = useCallback(async () => {
 		setLoading(true)
@@ -118,6 +121,7 @@ export function LiveTrafficView() {
 		[snapshot?.activeConnections, filter],
 	)
 	const routeRows = useMemo(() => computeRouteWorkload(snapshot?.routes ?? []), [snapshot?.routes])
+	const modelRows = useMemo(() => computeModelWorkload(snapshot?.models ?? []), [snapshot?.models])
 	const callerRows = useMemo(() => computeCallerQuota(snapshot?.callers ?? []), [snapshot?.callers])
 
 	const streamBadge = streamBadgeProps(streamStatus)
@@ -146,6 +150,19 @@ export function LiveTrafficView() {
 			header: 'Caller',
 			accessor: (row) => <span className="font-medium text-basalt-foreground">{row.owner}</span>,
 			sortValue: (row) => row.owner,
+		},
+		{
+			id: 'model',
+			header: 'Model',
+			accessor: (row) => {
+				const model = formatResolvedModel(row.requestedModel, row.responseModel)
+				return model ? (
+					<TagBadge name={model} />
+				) : (
+					<span className="text-basalt-muted-foreground">—</span>
+				)
+			},
+			sortValue: (row) => formatResolvedModel(row.requestedModel, row.responseModel) ?? '',
 		},
 		{
 			id: 'route',
@@ -354,18 +371,70 @@ export function LiveTrafficView() {
 						<LayerCard>
 							<LayerCard.Header
 								divided
-								className="flex items-center justify-between gap-basalt-space-md"
+								className="flex flex-wrap items-center justify-between gap-basalt-space-md"
 							>
 								<div className="flex min-w-0 flex-col gap-0.5">
-									<LayerCard.Title>Route Workload</LayerCard.Title>
+									<LayerCard.Title>
+										{workloadView === 'models' ? 'Model Workload' : 'Route Workload'}
+									</LayerCard.Title>
 									<LayerCard.Description>
-										Traffic share, active sockets, and average latency per route.
+										{workloadView === 'models'
+											? 'Actual requested & returned models separated per request.'
+											: 'Traffic share, active sockets, and average latency per route.'}
 									</LayerCard.Description>
 								</div>
-								<Badge>{routeRows.length}</Badge>
+								<SegmentControl
+									value={workloadView}
+									onValueChange={(next) => setWorkloadView(next as 'models' | 'routes')}
+									options={[
+										{ value: 'models', label: `Models (${modelRows.length})` },
+										{ value: 'routes', label: `Routes (${routeRows.length})` },
+									]}
+								/>
 							</LayerCard.Header>
 							<LayerCard.Body>
-								{routeRows.length === 0 ? (
+								{workloadView === 'models' ? (
+									modelRows.length === 0 ? (
+										<Empty
+											size="sm"
+											title="No models observed in the last 5m"
+											description="Actual model names (e.g. MAI-Transcribe-2.5, MAI-Transcribe-2-Streaming) are extracted automatically from requests and responses."
+										/>
+									) : (
+										<div className="flex flex-col gap-basalt-space-lg">
+											{modelRows.map((item) => (
+												<div key={item.model} className="flex flex-col gap-basalt-space-xs">
+													<div className="flex items-center justify-between gap-basalt-space-sm">
+														<div className="flex min-w-0 items-center gap-basalt-space-sm">
+															<TagBadge name={item.model} />
+															{item.routeId ? (
+																<Code className="shrink-0">/{item.routeId}</Code>
+															) : null}
+															{item.active > 0 ? (
+																<Badge tone="success" dot className="shrink-0">
+																	{item.active} live
+																</Badge>
+															) : null}
+														</div>
+														<div className="flex shrink-0 items-center gap-basalt-space-sm text-basalt-xs tabular-nums text-basalt-muted-foreground">
+															<span>{item.avgLatencyMs} ms</span>
+															{item.errors > 0 ? (
+																<Badge tone="danger">{item.errors} err</Badge>
+															) : null}
+														</div>
+													</div>
+													<Meter
+														size="sm"
+														value={item.sharePercent}
+														tone={item.meterTone}
+														aria-label={`${item.model} traffic share`}
+														customValue={`${item.requests} req`}
+													/>
+												</div>
+											))}
+										</div>
+									)
+								) : routeRows.length === 0 ? (
 									<Empty
 										size="sm"
 										title="No model routes configured"

@@ -73,6 +73,8 @@ interface AuditLogRow {
 	request_id: string
 	owner: string | null
 	route_id: string | null
+	requested_model: string | null
+	response_model: string | null
 	method: string
 	path: string
 	source_ip: string
@@ -81,6 +83,13 @@ interface AuditLogRow {
 	total_ms: number
 	is_websocket: number
 	error_code: string | null
+}
+
+export interface AdminAvatarRecord {
+	oid: string
+	contentType: string
+	data: Uint8Array
+	updatedAt: string
 }
 
 const DEFAULT_SETTINGS: GatewaySettings = {
@@ -145,6 +154,8 @@ function mapAuditLog(row: AuditLogRow): AuditLogEntry {
 		requestId: row.request_id,
 		owner: row.owner,
 		routeId: row.route_id,
+		requestedModel: row.requested_model ?? null,
+		responseModel: row.response_model ?? null,
 		method: row.method,
 		path: row.path,
 		sourceIp: row.source_ip,
@@ -184,6 +195,20 @@ export class SqliteStore {
 		this.db.exec(`PRAGMA journal_mode = ${journalMode};`)
 		this.db.exec('PRAGMA busy_timeout = 5000;')
 		this.db.exec(SCHEMA_SQL)
+		this.ensureMigrations()
+	}
+
+	private ensureMigrations(): void {
+		const cols = this.db
+			.query<{ name: string }, []>('PRAGMA table_info(audit_logs)')
+			.all()
+			.map((c) => c.name)
+		if (!cols.includes('requested_model')) {
+			this.db.exec('ALTER TABLE audit_logs ADD COLUMN requested_model TEXT;')
+		}
+		if (!cols.includes('response_model')) {
+			this.db.exec('ALTER TABLE audit_logs ADD COLUMN response_model TEXT;')
+		}
 	}
 
 	ping(): boolean {
@@ -583,10 +608,10 @@ export class SqliteStore {
 		this.db
 			.query(
 				`INSERT INTO audit_logs (
-					id, timestamp, request_id, owner, route_id, method, path,
-					source_ip, status_code, upstream_latency_ms, total_ms,
+					id, timestamp, request_id, owner, route_id, requested_model, response_model,
+					method, path, source_ip, status_code, upstream_latency_ms, total_ms,
 					is_websocket, error_code
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				id,
@@ -594,6 +619,8 @@ export class SqliteStore {
 				entry.requestId,
 				entry.owner,
 				entry.routeId,
+				entry.requestedModel ?? null,
+				entry.responseModel ?? null,
 				entry.method,
 				entry.path,
 				entry.sourceIp,
@@ -613,7 +640,62 @@ export class SqliteStore {
 			)
 			.run(retention)
 
-		return { id, ...entry }
+		return {
+			id,
+			...entry,
+			requestedModel: entry.requestedModel ?? null,
+			responseModel: entry.responseModel ?? null,
+		}
+	}
+
+	updateAuditLogModels(
+		requestId: string,
+		models: { requestedModel?: string | null; responseModel?: string | null },
+	): void {
+		if (!models.requestedModel && !models.responseModel) return
+		this.db
+			.query(
+				`UPDATE audit_logs
+				SET requested_model = COALESCE(?, requested_model),
+					response_model = COALESCE(?, response_model)
+				WHERE request_id = ?`,
+			)
+			.run(models.requestedModel ?? null, models.responseModel ?? null, requestId)
+	}
+
+	// ---- Admin Avatars ----
+
+	saveAdminAvatar(oid: string, contentType: string, data: Uint8Array): AdminAvatarRecord {
+		const normalizedOid = oid.trim().toLowerCase()
+		const updatedAt = new Date().toISOString()
+		this.db
+			.query(
+				`INSERT INTO admin_avatars (oid, content_type, data, updated_at)
+				VALUES (?, ?, ?, ?)
+				ON CONFLICT(oid) DO UPDATE SET
+					content_type = excluded.content_type,
+					data = excluded.data,
+					updated_at = excluded.updated_at`,
+			)
+			.run(normalizedOid, contentType, data, updatedAt)
+		return { oid: normalizedOid, contentType, data, updatedAt }
+	}
+
+	getAdminAvatar(oid: string): AdminAvatarRecord | null {
+		const normalizedOid = oid.trim().toLowerCase()
+		if (!normalizedOid) return null
+		const row = this.db
+			.query<{ oid: string; content_type: string; data: Uint8Array; updated_at: string }, [string]>(
+				'SELECT oid, content_type, data, updated_at FROM admin_avatars WHERE oid = ?',
+			)
+			.get(normalizedOid)
+		if (!row) return null
+		return {
+			oid: row.oid,
+			contentType: row.content_type,
+			data: new Uint8Array(row.data),
+			updatedAt: row.updated_at,
+		}
 	}
 
 	listAuditLogs(filters?: {

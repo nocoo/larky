@@ -26,11 +26,12 @@ import {
 	fetchAuthStatus,
 	fetchOverview,
 	logoutAdmin,
+	syncAdminAvatar,
 } from './services/admin-api.ts'
 import {
+	acquireEntraGraphToken,
 	clearEntraMsalCache,
 	completeEntraRedirect,
-	fetchEntraProfilePhoto,
 } from './services/entra-msal.ts'
 import {
 	type AdminRoute,
@@ -117,7 +118,9 @@ export function App() {
 				try {
 					const msalResult = await completeEntraRedirect(status.entra)
 					if (msalResult?.idToken) {
-						const exchanged = await exchangeEntraIdToken(msalResult.idToken)
+						const graphToken =
+							msalResult.accessToken || (await acquireEntraGraphToken(status.entra))
+						const exchanged = await exchangeEntraIdToken(msalResult.idToken, graphToken)
 						window.history.replaceState(null, '', '/admin/')
 						setRoute('overview')
 						setAuthStatus({
@@ -125,15 +128,7 @@ export function App() {
 							authenticated: true,
 							user: exchanged.user,
 						})
-						if (exchanged.user.oid) {
-							void fetchEntraProfilePhoto(
-								status.entra,
-								exchanged.user.oid,
-								msalResult.accessToken,
-							).then((photo) => {
-								if (photo) setAvatarUrl(photo)
-							})
-						}
+						setAvatarUrl(exchanged.user.avatarUrl ?? null)
 						await loadOverview()
 						return
 					}
@@ -152,9 +147,15 @@ export function App() {
 			}
 
 			setAuthStatus(status)
-			if (status.authenticated && status.entra && status.user?.oid) {
-				void fetchEntraProfilePhoto(status.entra, status.user.oid).then((photo) => {
-					if (photo) setAvatarUrl(photo)
+			setAvatarUrl(status.user?.avatarUrl ?? null)
+			if (status.authenticated && status.entra && status.user?.oid && !status.user.avatarUrl) {
+				void acquireEntraGraphToken(status.entra).then((token) => {
+					if (!token) return
+					void syncAdminAvatar(token)
+						.then((res) => {
+							if (res.avatarUrl) setAvatarUrl(res.avatarUrl)
+						})
+						.catch(() => {})
 				})
 			}
 			if (!status.authRequired || status.authenticated) {

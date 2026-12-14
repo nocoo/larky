@@ -470,7 +470,7 @@ export function LiveTopologyMap({
 	const centerY = svgHeight / 2
 
 	const activeCallerWs = new Set(topo.activeLinks.filter((l) => l.hasWs).map((l) => l.owner))
-	const activeRouteWs = new Set(topo.activeLinks.filter((l) => l.hasWs).map((l) => l.routeId))
+	const activeRouteWs = new Set(topo.activeLinks.filter((l) => l.hasWs).map((l) => l.targetId))
 
 	const laneY = (idx: number, total: number) => {
 		if (total <= 1) return centerY
@@ -630,10 +630,10 @@ export function LiveTopologyMap({
 				})}
 			</svg>
 
-			{/* Right: Upstream Model Routes */}
+			{/* Right: Upstream Models or Routes */}
 			<div className="flex flex-col gap-basalt-space-sm">
 				<span className="text-basalt-xs font-semibold uppercase tracking-wider text-basalt-muted-foreground">
-					Upstream Routes ({routes.length})
+					{topo.targetKind === 'models' ? 'Observed Models' : 'Upstream Routes'} ({routes.length})
 				</span>
 				{routes.length === 0 ? (
 					<div className="rounded-basalt-md border border-dashed border-basalt-border px-basalt-space-md py-basalt-space-md text-basalt-xs text-basalt-muted-foreground">

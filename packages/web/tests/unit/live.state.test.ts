@@ -3,6 +3,7 @@ import type { AdminLiveTelemetryResponse } from '@larky/shared'
 import {
 	computeCallerQuota,
 	computeDonutSegments,
+	computeModelWorkload,
 	computeRouteWorkload,
 	computeStatusDistribution,
 	computeTimelineChartGeometry,
@@ -11,6 +12,7 @@ import {
 	formatBucketClock,
 	formatBytes,
 	formatDurationMs,
+	formatResolvedModel,
 	protocolLabel,
 } from '../../src/viewmodels/live.state.ts'
 
@@ -35,6 +37,15 @@ describe('live traffic ViewModel', () => {
 		expect(protocolLabel('sse')).toBe('SSE')
 		expect(protocolLabel('multipart')).toBe('MULTI')
 		expect(protocolLabel('rest')).toBe('REST')
+
+		expect(formatResolvedModel('MAI-Transcribe-2.5', 'MAI-Transcribe-2.5')).toBe(
+			'MAI-Transcribe-2.5',
+		)
+		expect(formatResolvedModel('gpt-4o', 'gpt-4o-2024-11-20')).toBe('gpt-4o → gpt-4o-2024-11-20')
+		expect(formatResolvedModel(null, 'MAI-Transcribe-2-Streaming')).toBe(
+			'MAI-Transcribe-2-Streaming',
+		)
+		expect(formatResolvedModel(null, null)).toBeNull()
 	})
 
 	test('filters active connections by protocol category', () => {
@@ -250,12 +261,53 @@ describe('live traffic ViewModel', () => {
 				{ bucket: '5xx', count: 0 },
 			],
 			routes: routes.map(({ sharePercent: _s, errorRatePercent: _e, meterTone: _m, ...r }) => r),
+			models: [
+				{
+					model: 'MAI-Transcribe-2-Streaming',
+					routeId: 'mai',
+					active: 1,
+					requests: 12,
+					errors: 0,
+					avgLatencyMs: 35,
+				},
+				{
+					model: 'MAI-Transcribe-2.5',
+					routeId: 'mai',
+					active: 0,
+					requests: 6,
+					errors: 1,
+					avgLatencyMs: 210,
+				},
+			],
 			callers: callers.map(({ utilizationPercent: _u, meterTone: _m, quotaLabel: _q, ...c }) => c),
 		}
 
-		const topo = computeTopologyModel(snapshot)
+		const modelRows = computeModelWorkload(snapshot.models)
+		expect(modelRows[0]?.sharePercent).toBe(100)
+		expect(modelRows[0]?.meterTone).toBe('default')
+		expect(modelRows[1]?.sharePercent).toBe(50)
+		expect(modelRows[1]?.meterTone).toBe('warning')
+
+		const firstConn = snapshot.activeConnections[0]
+		if (!firstConn) throw new Error('Expected active connection')
+		const topo = computeTopologyModel({
+			...snapshot,
+			activeConnections: [
+				{
+					...firstConn,
+					requestedModel: 'MAI-Transcribe-2-Streaming',
+					responseModel: 'MAI-Transcribe-2-Streaming',
+				},
+			],
+		})
 		expect(topo.callers).toHaveLength(2)
-		expect(topo.routes).toHaveLength(2)
-		expect(topo.activeLinks).toEqual([{ owner: 'speedo', routeId: 'mai', count: 1, hasWs: true }])
+		expect(topo.targetKind).toBe('models')
+		expect(topo.routes.map((r) => r.label)).toEqual([
+			'MAI-Transcribe-2-Streaming',
+			'MAI-Transcribe-2.5',
+		])
+		expect(topo.activeLinks).toEqual([
+			{ owner: 'speedo', targetId: 'MAI-Transcribe-2-Streaming', count: 1, hasWs: true },
+		])
 	})
 })

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { AdminAuthManager } from '../../src/admin/auth.ts'
 import {
 	type EntraJwk,
+	fetchEntraGraphPhoto,
 	isAllowedEntraPrincipal,
 	loadEntraConfig,
 	verifyEntraIdToken,
@@ -259,5 +260,45 @@ describe('Entra SPA JWKS verification and allowlist', () => {
 		const unconf = await noEntra.verifyEntraLogin(rotatedJwt, null)
 		expect(unconf.ok).toBe(false)
 		if (!unconf.ok) expect(unconf.status).toBe(503)
+	})
+
+	test('fetchEntraGraphPhoto fetches valid images and safely rejects non-image/error payloads', async () => {
+		expect(await fetchEntraGraphPhoto('   ')).toBeNull()
+
+		const validBytes = new Uint8Array(64).fill(0xab)
+		const okPhoto = await fetchEntraGraphPhoto(
+			'tok-1',
+			(async () =>
+				new Response(validBytes, {
+					status: 200,
+					headers: { 'content-type': 'image/jpeg; charset=binary' },
+				})) as unknown as typeof fetch,
+		)
+		expect(okPhoto?.contentType).toBe('image/jpeg')
+		expect(okPhoto?.data.byteLength).toBe(64)
+
+		expect(
+			await fetchEntraGraphPhoto(
+				'tok-2',
+				(async () => new Response('not found', { status: 404 })) as unknown as typeof fetch,
+			),
+		).toBeNull()
+
+		expect(
+			await fetchEntraGraphPhoto(
+				'tok-3',
+				(async () =>
+					new Response(validBytes, {
+						status: 200,
+						headers: { 'content-type': 'text/html' },
+					})) as unknown as typeof fetch,
+			),
+		).toBeNull()
+
+		expect(
+			await fetchEntraGraphPhoto('tok-4', (async () => {
+				throw new Error('network down')
+			}) as unknown as typeof fetch),
+		).toBeNull()
 	})
 })
