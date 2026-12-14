@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.4.0 - 2026-12-14
+
+### Added
+- Server-side Microsoft Graph profile photo fetching (`fetchEntraGraphPhoto`) persisted in SQLite `admin_avatars` (synced to Azure Blob) with `GET`/`POST /api/admin/auth/avatar` and `localStorage`-backed MSAL `User.Read` sync so signed-in Entra admins always see their real AAD avatar.
+- Zero-buffer request/response model inspector (`model-inspector.ts`) extracting actual `requestedModel` and `responseModel` across REST JSON, SSE, multipart `definition`/`model` uploads (e.g. `MAI-Transcribe-2.5`), and WebSocket `session.update`/`session.created` frames (e.g. `MAI-Transcribe-2-Streaming`), with automatic SQLite `audit_logs` column migration and per-model breakdowns in Live Traffic, Overview, and Audit Logs.
+- Per-bucket inbound and outbound byte/frame telemetry (`bytesIn`, `bytesOut`, `framesIn`, `framesOut`) and a `Connections | Inbound | Outbound` mode switcher on the Live Traffic timeline chart.
+
+### Changed
+- Restored CR80 portrait proportions (`w-72`) on the Entra login badge while keeping the full-bleed circular-cropped skylark medallion and balanced vertical spacing.
+
 ## v0.3.0 - 2026-12-14
 
 ### Added
