@@ -149,7 +149,7 @@ export function App() {
 			setAuthStatus(status)
 			setAvatarUrl(status.user?.avatarUrl ?? null)
 			if (status.authenticated && status.entra && status.user?.oid && !status.user.avatarUrl) {
-				void acquireEntraGraphToken(status.entra).then((token) => {
+				void acquireEntraGraphToken(status.entra, status.user.email).then((token) => {
 					if (!token) return
 					void syncAdminAvatar(token)
 						.then((res) => {

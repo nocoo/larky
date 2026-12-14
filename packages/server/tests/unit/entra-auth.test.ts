@@ -284,6 +284,21 @@ describe('Entra SPA JWKS verification and allowlist', () => {
 			),
 		).toBeNull()
 
+		// Falls back from 96x96 404 to /me/photo/$value and normalizes octet-stream to image/jpeg
+		const fallbackPhoto = await fetchEntraGraphPhoto('tok-fallback', (async (
+			url: string | URL | Request,
+		) => {
+			if (String(url).includes('/photos/96x96/')) {
+				return new Response('missing', { status: 404 })
+			}
+			return new Response(validBytes, {
+				status: 200,
+				headers: { 'content-type': 'application/octet-stream' },
+			})
+		}) as unknown as typeof fetch)
+		expect(fallbackPhoto?.contentType).toBe('image/jpeg')
+		expect(fallbackPhoto?.data.byteLength).toBe(64)
+
 		expect(
 			await fetchEntraGraphPhoto(
 				'tok-3',

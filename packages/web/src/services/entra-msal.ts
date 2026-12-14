@@ -50,16 +50,33 @@ export async function completeEntraRedirect(
 	return result
 }
 
-export async function acquireEntraGraphToken(cfg: AdminEntraPublicConfig): Promise<string | null> {
+export async function acquireEntraGraphToken(
+	cfg: AdminEntraPublicConfig,
+	loginHint?: string,
+): Promise<string | null> {
 	try {
 		const msal = await getMsalApp(cfg)
 		const account = msal.getActiveAccount() ?? msal.getAllAccounts()[0]
-		if (!account) return null
-		const silent = await msal.acquireTokenSilent({
+		if (account) {
+			try {
+				const silent = await msal.acquireTokenSilent({
+					scopes: ['User.Read'],
+					account,
+				})
+				if (silent.accessToken?.trim()) return silent.accessToken.trim()
+			} catch {
+				// Fall through to ssoSilent
+			}
+		}
+
+		const sso = await msal.ssoSilent({
 			scopes: ['User.Read'],
-			account,
+			...(loginHint?.trim() ? { loginHint: loginHint.trim() } : {}),
 		})
-		return silent.accessToken?.trim() || null
+		if (sso.account) {
+			msal.setActiveAccount(sso.account)
+		}
+		return sso.accessToken?.trim() || null
 	} catch {
 		return null
 	}

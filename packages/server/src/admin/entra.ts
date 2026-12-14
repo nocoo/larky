@@ -230,7 +230,11 @@ export interface GraphPhotoPayload {
 
 export type GraphPhotoFetcher = (accessToken: string) => Promise<GraphPhotoPayload | null>
 
-const MAX_AVATAR_BYTES = 256 * 1024
+const MAX_AVATAR_BYTES = 1024 * 1024
+const GRAPH_PHOTO_ENDPOINTS = [
+	'https://graph.microsoft.com/v1.0/me/photos/96x96/$value',
+	'https://graph.microsoft.com/v1.0/me/photo/$value',
+] as const
 
 export async function fetchEntraGraphPhoto(
 	accessToken: string,
@@ -238,18 +242,25 @@ export async function fetchEntraGraphPhoto(
 ): Promise<GraphPhotoPayload | null> {
 	const token = accessToken.trim()
 	if (!token) return null
-	try {
-		const res = await fetchImpl('https://graph.microsoft.com/v1.0/me/photos/96x96/$value', {
-			headers: { Authorization: `Bearer ${token}` },
-			signal: AbortSignal.timeout(4000),
-		})
-		if (!res.ok) return null
-		const contentType = res.headers.get('content-type')?.split(';')[0]?.trim() || 'image/jpeg'
-		if (!contentType.startsWith('image/')) return null
-		const buf = new Uint8Array(await res.arrayBuffer())
-		if (buf.byteLength < 32 || buf.byteLength > MAX_AVATAR_BYTES) return null
-		return { contentType, data: buf }
-	} catch {
-		return null
+
+	for (const endpoint of GRAPH_PHOTO_ENDPOINTS) {
+		try {
+			const res = await fetchImpl(endpoint, {
+				headers: { Authorization: `Bearer ${token}` },
+				signal: AbortSignal.timeout(8000),
+			})
+			if (!res.ok) continue
+			const rawCt = res.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? ''
+			if (rawCt.startsWith('text/') || rawCt.includes('json') || rawCt.includes('xml')) {
+				continue
+			}
+			const buf = new Uint8Array(await res.arrayBuffer())
+			if (buf.byteLength < 32 || buf.byteLength > MAX_AVATAR_BYTES) continue
+			const contentType = rawCt.startsWith('image/') ? rawCt : 'image/jpeg'
+			return { contentType, data: buf }
+		} catch {
+			// Try fallback endpoint or return null cleanly
+		}
 	}
+	return null
 }
