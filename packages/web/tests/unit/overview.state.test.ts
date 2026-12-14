@@ -21,7 +21,7 @@ describe('overview ViewModel', () => {
 
 	test('derives KPI metrics from overview response', () => {
 		const overview: AdminOverviewResponse = {
-			version: '0.2.1',
+			version: '0.3.0',
 			uptimeSeconds: 3720,
 			clientIp: '127.0.0.1',
 			settings: {

@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.0 - 2026-12-14
+
+### Added
+- Real-time gateway telemetry engine (`LiveTelemetryTracker`) with `GET /api/admin/live` snapshot and `GET /api/admin/live/stream` SSE endpoints tracking in-flight HTTP, SSE, multipart, and WebSocket connections, frame/byte counters, 5-minute 10-second rolling time buckets, P50/P95 latency, protocol/status distributions, route workloads, and per-caller RPM utilization.
+- New Admin Console **Live Traffic** view (`/admin/live`) with live SSE status controls, KPI summary cards, combined throughput & P95 latency timeline chart with interactive Basalt tooltips, protocol donut ring & response status bar, live `Callers → Larky Core → Upstream Routes` topology flow, route/caller capacity meters, and filterable active connections table.
+- Basalt `SidebarFooter` / `SidebarUser` bottom-left user profile avatar across expanded, collapsed icon rail, and mobile drawer states, with Microsoft Graph 96×96 profile photo loading (`User.Read`) and automatic `AvatarInitials` fallback.
+
+### Changed
+- Rebalanced the CR80 Entra login badge layout to eliminate excess bottom whitespace and replaced the center mark with a full-bleed circular-cropped skylark medallion (`/admin/login-mark.png`).
+
+### Fixed
+- Omitted empty `headers` in `Bun.serve` WebSocket `srv.upgrade()` when clients connect without `Sec-WebSocket-Protocol`, preventing `ERR_INVALID_ARG_TYPE` upgrade failures.
+
 ## v0.2.1 - 2026-12-13
 
 ### Added
