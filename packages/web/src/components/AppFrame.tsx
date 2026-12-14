@@ -2,6 +2,12 @@ import type { AdminSessionUser } from '@larky/shared'
 import { AppHeader, AppHeaderMenuButton, GitHubLink } from '@nocoo/basalt/components/app-header'
 import { AppMain, AppShell, AppSkipLink } from '@nocoo/basalt/components/app-shell'
 import {
+	Avatar,
+	AvatarFallback,
+	AvatarImage,
+	AvatarInitials,
+} from '@nocoo/basalt/components/avatar'
+import {
 	ContentIsland,
 	Sidebar,
 	SidebarBrand,
@@ -18,7 +24,7 @@ import {
 } from '@nocoo/basalt/components/sidebar'
 import { ThemeToggle } from '@nocoo/basalt/components/theme-toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
-import { Activity, Cpu, KeyRound, LayoutDashboard, ShieldCheck } from '@nocoo/basalt/icons'
+import { Activity, Cpu, KeyRound, LayoutDashboard, Radio, ShieldCheck } from '@nocoo/basalt/icons'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import {
 	type AdminBreadcrumbItem,
@@ -34,11 +40,39 @@ const NAV_ITEMS: Array<{
 	icon: typeof Cpu
 }> = [
 	{ route: 'overview', label: 'Overview', group: 'gateway', icon: LayoutDashboard },
+	{ route: 'live', label: 'Live Traffic', group: 'gateway', icon: Radio },
 	{ route: 'models', label: 'Models & Routes', group: 'gateway', icon: Cpu },
 	{ route: 'keys', label: 'API Keys', group: 'security', icon: KeyRound },
 	{ route: 'ips', label: 'IP Rules', group: 'security', icon: ShieldCheck },
 	{ route: 'logs', label: 'Audit & Settings', group: 'security', icon: Activity },
 ]
+
+function resolveUserProfile(user: AdminSessionUser | null, authRequired: boolean) {
+	if (user) {
+		const name = user.name?.trim() || user.email?.trim() || 'Admin'
+		const email = user.email?.trim() || undefined
+		return {
+			name,
+			email,
+			colorKey: user.oid || user.email || name,
+			initials: undefined as string | undefined,
+		}
+	}
+	if (authRequired) {
+		return {
+			name: 'Administrator',
+			email: 'Token session',
+			colorKey: 'larky-token-admin',
+			initials: 'AD',
+		}
+	}
+	return {
+		name: 'Local Admin',
+		email: 'Open dev session',
+		colorKey: 'larky-local-admin',
+		initials: 'LA',
+	}
+}
 
 export function AppFrame({
 	activeRoute,
@@ -47,6 +81,7 @@ export function AppFrame({
 	version,
 	authRequired,
 	user,
+	avatarUrl = null,
 	onSignOut,
 	children,
 }: {
@@ -56,6 +91,7 @@ export function AppFrame({
 	version: string
 	authRequired: boolean
 	user: AdminSessionUser | null
+	avatarUrl?: string | null
 	onSignOut: () => void
 	children: ReactNode
 }) {
@@ -124,16 +160,36 @@ export function AppFrame({
 		))
 	}
 
-	const sidebarFooter =
-		user || authRequired ? (
-			<SidebarFooter>
-				<SidebarUser
-					name={user?.name || user?.email || 'Admin'}
-					email={user?.email || (authRequired ? 'Token session' : undefined)}
-					onSignOut={authRequired ? onSignOut : undefined}
-				/>
-			</SidebarFooter>
-		) : null
+	const profile = resolveUserProfile(user, authRequired)
+	const fallbackInitials =
+		profile.initials ??
+		profile.name
+			.split(/\s+/)
+			.filter(Boolean)
+			.slice(0, 2)
+			.map((part) => part[0]?.toUpperCase() ?? '')
+			.join('')
+
+	const userAvatar = avatarUrl ? (
+		<Avatar>
+			<AvatarImage src={avatarUrl} alt={profile.name} className="object-cover" />
+			<AvatarFallback className="font-medium text-basalt-sm">{fallbackInitials}</AvatarFallback>
+		</Avatar>
+	) : (
+		<AvatarInitials name={profile.name} colorKey={profile.colorKey} initials={profile.initials} />
+	)
+
+	const sidebarFooter = (
+		<SidebarFooter>
+			<SidebarUser
+				name={profile.name}
+				email={profile.email}
+				avatar={userAvatar}
+				onSignOut={authRequired ? onSignOut : undefined}
+				signOutLabel="Sign out"
+			/>
+		</SidebarFooter>
+	)
 
 	return (
 		<SidebarProvider collapsed={collapsed} onCollapsedChange={setCollapsed}>

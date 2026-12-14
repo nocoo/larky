@@ -27,7 +27,11 @@ import {
 	fetchOverview,
 	logoutAdmin,
 } from './services/admin-api.ts'
-import { clearEntraMsalCache, completeEntraRedirect } from './services/entra-msal.ts'
+import {
+	clearEntraMsalCache,
+	completeEntraRedirect,
+	fetchEntraProfilePhoto,
+} from './services/entra-msal.ts'
 import {
 	type AdminRoute,
 	buildAdminHeaderTrail,
@@ -37,6 +41,9 @@ import {
 
 const OverviewView = lazy(() =>
 	import('./views/OverviewView.tsx').then((m) => ({ default: m.OverviewView })),
+)
+const LiveTrafficView = lazy(() =>
+	import('./views/LiveTrafficView.tsx').then((m) => ({ default: m.LiveTrafficView })),
 )
 const ModelsView = lazy(() =>
 	import('./views/ModelsView.tsx').then((m) => ({ default: m.ModelsView })),
@@ -52,6 +59,7 @@ const AuditLogsView = lazy(() =>
 export function App() {
 	const [route, setRoute] = useState<AdminRoute>(() => parseAdminRoute(window.location.pathname))
 	const [authStatus, setAuthStatus] = useState<AdminAuthStatus | null>(null)
+	const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
 	const [loginError, setLoginError] = useState('')
 	const [overview, setOverview] = useState<AdminOverviewResponse | null>(null)
 	const [overviewLoading, setOverviewLoading] = useState(true)
@@ -117,6 +125,15 @@ export function App() {
 							authenticated: true,
 							user: exchanged.user,
 						})
+						if (exchanged.user.oid) {
+							void fetchEntraProfilePhoto(
+								status.entra,
+								exchanged.user.oid,
+								msalResult.accessToken,
+							).then((photo) => {
+								if (photo) setAvatarUrl(photo)
+							})
+						}
 						await loadOverview()
 						return
 					}
@@ -135,6 +152,11 @@ export function App() {
 			}
 
 			setAuthStatus(status)
+			if (status.authenticated && status.entra && status.user?.oid) {
+				void fetchEntraProfilePhoto(status.entra, status.user.oid).then((photo) => {
+					if (photo) setAvatarUrl(photo)
+				})
+			}
 			if (!status.authRequired || status.authenticated) {
 				await loadOverview()
 			} else {
@@ -164,6 +186,7 @@ export function App() {
 				await clearEntraMsalCache(authStatus.entra)
 			}
 			setOverview(null)
+			setAvatarUrl(null)
 			setAuthStatus((prev) => (prev ? { ...prev, authenticated: false, user: null } : prev))
 			toast.success('Signed out')
 		} catch (err) {
@@ -230,6 +253,8 @@ export function App() {
 						onNavigate={navigate}
 					/>
 				)
+			case 'live':
+				return <LiveTrafficView />
 			case 'models':
 				return <ModelsView onChanged={() => void loadOverview()} />
 			case 'keys':
@@ -266,6 +291,7 @@ export function App() {
 								version={overview?.version ?? rootPkg.version}
 								authRequired={authStatus.authRequired}
 								user={authStatus.user}
+								avatarUrl={avatarUrl}
 								onSignOut={() => void handleSignOut()}
 							>
 								<Suspense fallback={<PageSkeleton />}>

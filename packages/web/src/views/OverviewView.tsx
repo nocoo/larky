@@ -190,6 +190,9 @@ export function OverviewView({
 								</LayerCard.Description>
 							</div>
 							<div className="flex flex-wrap gap-basalt-space-sm">
+								<Button variant="outline" size="sm" onClick={() => onNavigate('live')}>
+									Live Traffic
+								</Button>
 								<Button variant="outline" size="sm" onClick={() => onNavigate('models')}>
 									Models
 								</Button>

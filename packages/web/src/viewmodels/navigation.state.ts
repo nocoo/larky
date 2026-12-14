@@ -1,4 +1,4 @@
-export type AdminRoute = 'overview' | 'models' | 'keys' | 'ips' | 'logs'
+export type AdminRoute = 'overview' | 'live' | 'models' | 'keys' | 'ips' | 'logs'
 
 export interface AdminBreadcrumbItem {
 	label: string
@@ -12,6 +12,7 @@ export interface AdminHeaderTrail {
 
 const ROUTE_TITLES: Record<AdminRoute, string> = {
 	overview: 'Overview',
+	live: 'Live Traffic',
 	models: 'Models & Routes',
 	keys: 'API Keys',
 	ips: 'IP Rules',
@@ -21,6 +22,8 @@ const ROUTE_TITLES: Record<AdminRoute, string> = {
 export function parseAdminRoute(pathname: string): AdminRoute {
 	const cleaned = pathname.replace(/^\/admin\/?/, '').replace(/\/+$/, '')
 	switch (cleaned) {
+		case 'live':
+			return 'live'
 		case 'models':
 			return 'models'
 		case 'keys':

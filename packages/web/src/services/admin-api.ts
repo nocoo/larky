@@ -1,5 +1,6 @@
 import type {
 	AdminAuthStatus,
+	AdminLiveTelemetryResponse,
 	AdminOverviewResponse,
 	AdminSessionUser,
 	AuditLogEntry,
@@ -74,6 +75,46 @@ export function logoutAdmin(): Promise<{ ok: boolean }> {
 
 export function fetchOverview(): Promise<AdminOverviewResponse> {
 	return requestJson<AdminOverviewResponse>('/api/admin/overview')
+}
+
+export function fetchLiveTelemetry(): Promise<AdminLiveTelemetryResponse> {
+	return requestJson<AdminLiveTelemetryResponse>('/api/admin/live')
+}
+
+export type LiveStreamStatus = 'connecting' | 'live' | 'reconnecting' | 'paused'
+
+export function subscribeLiveTelemetry(handlers: {
+	onSnapshot: (snapshot: AdminLiveTelemetryResponse) => void
+	onStatusChange: (status: LiveStreamStatus) => void
+}): () => void {
+	if (typeof EventSource === 'undefined') {
+		handlers.onStatusChange('reconnecting')
+		return () => {}
+	}
+
+	handlers.onStatusChange('connecting')
+	const source = new EventSource('/api/admin/live/stream', { withCredentials: true })
+
+	const handleSnapshot = (event: MessageEvent<string>) => {
+		try {
+			const parsed = JSON.parse(event.data) as AdminLiveTelemetryResponse
+			handlers.onStatusChange('live')
+			handlers.onSnapshot(parsed)
+		} catch {
+			// Ignore malformed SSE event frames
+		}
+	}
+
+	source.addEventListener('snapshot', handleSnapshot as EventListener)
+	source.onopen = () => handlers.onStatusChange('live')
+	source.onerror = () => {
+		handlers.onStatusChange('reconnecting')
+	}
+
+	return () => {
+		source.removeEventListener('snapshot', handleSnapshot as EventListener)
+		source.close()
+	}
 }
 
 export function fetchRoutes(): Promise<{
