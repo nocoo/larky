@@ -16,6 +16,7 @@ import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { toast } from '@nocoo/basalt/components/toast'
 import { RefreshCw, Search, X } from '@nocoo/basalt/icons'
 import { useCallback, useEffect, useState } from 'react'
+import { CallerBadge } from '../components/CallerIdentity.tsx'
 import { fetchAuditLogs, updateSettings } from '../services/admin-api.ts'
 import { formatResolvedModel } from '../viewmodels/live.state.ts'
 
@@ -116,7 +117,12 @@ export function AuditLogsView({
 		{
 			id: 'owner',
 			header: 'Owner',
-			accessor: (row) => row.owner ?? <span className="text-basalt-muted-foreground">—</span>,
+			accessor: (row) =>
+				row.owner ? (
+					<CallerBadge owner={row.owner} />
+				) : (
+					<span className="text-basalt-muted-foreground">—</span>
+				),
 			sortValue: (row) => row.owner ?? '',
 		},
 		{

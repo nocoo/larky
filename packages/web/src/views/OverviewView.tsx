@@ -12,6 +12,7 @@ import { SectionRule } from '@nocoo/basalt/components/section-rule'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { TagBadge } from '@nocoo/basalt/components/tag-badge'
 import { Activity, AlertTriangle, Cpu, KeyRound, RefreshCw, ShieldCheck } from '@nocoo/basalt/icons'
+import { CallerBadge } from '../components/CallerIdentity.tsx'
 import { formatResolvedModel } from '../viewmodels/live.state.ts'
 import type { AdminRoute } from '../viewmodels/navigation.state.ts'
 import { buildOverviewMetrics, formatUptime } from '../viewmodels/overview.state.ts'
@@ -68,7 +69,12 @@ export function OverviewView({
 		{
 			id: 'owner',
 			header: 'Owner',
-			accessor: (row) => row.owner ?? <span className="text-basalt-muted-foreground">—</span>,
+			accessor: (row) =>
+				row.owner ? (
+					<CallerBadge owner={row.owner} />
+				) : (
+					<span className="text-basalt-muted-foreground">—</span>
+				),
 			sortValue: (row) => row.owner ?? '',
 		},
 		{

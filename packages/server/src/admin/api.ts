@@ -85,6 +85,7 @@ export async function handleAdminRequest(ctx: AdminRequestContext): Promise<Resp
 		rateLimiter,
 		tokenCache,
 		graphPhotoFetcher,
+		projectIdentityCache,
 		registerStreamCloser,
 	} = ctx
 	const method = req.method.toUpperCase()
@@ -487,6 +488,20 @@ export async function handleAdminRequest(ctx: AdminRequestContext): Promise<Resp
 			limit: Number.isFinite(limit) ? limit : undefined,
 		})
 		return Response.json({ logs })
+	}
+
+	// ---- Hexly Caller Project Identity Lookup ----
+	if (
+		segments[0] === 'projects' &&
+		method === 'GET' &&
+		(segments.length === 2 || segments.length === 3)
+	) {
+		const caller =
+			segments.length === 3
+				? `${decodeURIComponent(segments[1] ?? '')}/${decodeURIComponent(segments[2] ?? '')}`
+				: decodeURIComponent(segments[1] ?? '')
+		const project = await projectIdentityCache.lookup(caller)
+		return Response.json({ project })
 	}
 
 	return errorResponse(404, 'not_found', 'Admin API endpoint not found')

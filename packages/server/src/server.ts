@@ -11,6 +11,7 @@ import {
 	fetchEntraGraphPhoto,
 	loadEntraConfig,
 } from './admin/entra.ts'
+import { HexlyProjectIdentityCache, resolveHexlyApiBase } from './admin/project-identity.ts'
 import { AuditLogger } from './audit.ts'
 import type { AzureBlobSqliteSync } from './db/blob-sync.ts'
 import { SqliteStore } from './db/store.ts'
@@ -43,6 +44,7 @@ export interface AdminRequestContext {
 	rateLimiter: SlidingWindowRateLimiter
 	tokenCache: ManagedIdentityTokenCache
 	graphPhotoFetcher: GraphPhotoFetcher
+	projectIdentityCache: HexlyProjectIdentityCache
 	registerStreamCloser: (closer: () => void) => () => void
 }
 
@@ -179,6 +181,10 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 		sessionSecret: env.LARKY_AUTH_SECRET ?? env.AUTH_SECRET,
 		jwksFetcher: options.jwksFetcher,
 	})
+	const projectIdentityCache = new HexlyProjectIdentityCache({
+		apiBase: resolveHexlyApiBase(env, allowLoopbackUpstream),
+		defaultOwner: env.LARKY_HEXLY_DEFAULT_OWNER,
+	})
 
 	const server = Bun.serve<WsSessionData>({
 		hostname: host,
@@ -223,6 +229,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					rateLimiter,
 					tokenCache,
 					graphPhotoFetcher: options.graphPhotoFetcher ?? fetchEntraGraphPhoto,
+					projectIdentityCache,
 					registerStreamCloser,
 				})
 				const isConfigMutation =

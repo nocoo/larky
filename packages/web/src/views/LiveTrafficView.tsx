@@ -20,6 +20,7 @@ import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { TagBadge, type TagColor } from '@nocoo/basalt/components/tag-badge'
 import { Activity, Gauge, Pause, Play, Radio, RefreshCw, ShieldCheck } from '@nocoo/basalt/icons'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CallerBadge, CallerRichIdentity } from '../components/CallerIdentity.tsx'
 import {
 	LiveTopologyMap,
 	ProtocolMixDonut,
@@ -150,7 +151,7 @@ export function LiveTrafficView() {
 		{
 			id: 'owner',
 			header: 'Caller',
-			accessor: (row) => <span className="font-medium text-basalt-foreground">{row.owner}</span>,
+			accessor: (row) => <CallerBadge owner={row.owner} />,
 			sortValue: (row) => row.owner,
 		},
 		{
@@ -529,10 +530,8 @@ export function LiveTrafficView() {
 										{callerRows.map((caller) => (
 											<div key={caller.owner} className="flex flex-col gap-basalt-space-xs">
 												<div className="flex items-center justify-between gap-basalt-space-sm">
-													<div className="flex min-w-0 items-center gap-basalt-space-sm">
-														<span className="truncate text-basalt-sm font-medium text-basalt-foreground">
-															{caller.owner}
-														</span>
+													<div className="flex min-w-0 flex-1 items-center gap-basalt-space-sm">
+														<CallerRichIdentity owner={caller.owner} size={26} />
 														{caller.active > 0 ? (
 															<Badge tone="success" dot className="shrink-0">
 																{caller.active} live

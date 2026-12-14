@@ -303,3 +303,19 @@ export interface AdminLiveTelemetryResponse {
 	models: ModelTrafficStat[]
 	callers: CallerTrafficStat[]
 }
+
+export interface CallerProjectIdentity {
+	owner: string
+	repo: string
+	title: string
+	description: string
+	archived: boolean
+	github: string
+	website: string | null
+	url: string
+	icons: {
+		small: string
+		large: string
+	}
+	navigationIcon: string
+}

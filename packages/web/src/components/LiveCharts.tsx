@@ -30,6 +30,7 @@ import {
 	formatBytes,
 	protocolLabel,
 } from '../viewmodels/live.state.ts'
+import { CallerRichIdentity } from './CallerIdentity.tsx'
 import { LarkyLogo } from './LarkyLogo.tsx'
 
 const PROTOCOL_COLORS: Record<ActiveConnectionKind, string> = {
@@ -742,13 +743,14 @@ export function LiveTopologyMap({
 									: 'border-basalt-border bg-basalt-secondary/30'
 							}`}
 						>
-							<div className="min-w-0">
-								<p className="truncate text-basalt-sm font-medium text-basalt-foreground">
-									{caller.label}
-								</p>
-								<p className="truncate text-basalt-xs tabular-nums text-basalt-muted-foreground">
-									{caller.sublabel}
-								</p>
+							<div className="min-w-0 flex-1">
+								<CallerRichIdentity
+									owner={caller.label}
+									subtitle={caller.sublabel}
+									size={24}
+									showDescription={false}
+									showLinks={false}
+								/>
 							</div>
 							{caller.active > 0 ? (
 								<Badge tone="success" dot className="shrink-0">

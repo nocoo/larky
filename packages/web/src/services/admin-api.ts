@@ -4,6 +4,7 @@ import type {
 	AdminOverviewResponse,
 	AdminSessionUser,
 	AuditLogEntry,
+	CallerProjectIdentity,
 	GatewayRoute,
 	GatewayRouteInput,
 	GatewaySettings,
@@ -244,4 +245,18 @@ export function fetchAuditLogs(params?: {
 	if (params?.limit !== undefined) search.set('limit', String(params.limit))
 	const qs = search.toString()
 	return requestJson(`/api/admin/audit-logs${qs ? `?${qs}` : ''}`)
+}
+
+export async function fetchCallerProject(caller: string): Promise<CallerProjectIdentity | null> {
+	const encoded = caller
+		.trim()
+		.split('/')
+		.filter(Boolean)
+		.map((seg) => encodeURIComponent(seg))
+		.join('/')
+	if (!encoded) return null
+	const res = await requestJson<{ project: CallerProjectIdentity | null }>(
+		`/api/admin/projects/${encoded}`,
+	)
+	return res.project ?? null
 }

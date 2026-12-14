@@ -29,6 +29,7 @@ import { Textarea } from '@nocoo/basalt/components/textarea'
 import { toast } from '@nocoo/basalt/components/toast'
 import { Pencil, Plus, RefreshCw, Search, Trash2, X } from '@nocoo/basalt/icons'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CallerRichIdentity } from '../components/CallerIdentity.tsx'
 import { RowActions } from '../components/RowActions.tsx'
 import {
 	createKey,
@@ -196,11 +197,10 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 	const columns: DataTableColumn<ProxyKeyRecord>[] = [
 		{
 			id: 'name',
-			header: 'Key / Owner',
+			header: 'Key / Caller Project',
 			accessor: (row) => (
-				<div className="flex flex-col">
-					<span className="font-medium text-basalt-foreground">{row.name}</span>
-					<span className="text-basalt-xs text-basalt-muted-foreground">{row.owner}</span>
+				<div className="flex max-w-60 flex-col gap-0.5">
+					<CallerRichIdentity owner={row.owner} subtitle={row.name} size={28} />
 				</div>
 			),
 			sortValue: (row) => row.name,
