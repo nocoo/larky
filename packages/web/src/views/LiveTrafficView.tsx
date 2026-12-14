@@ -326,15 +326,6 @@ export function LiveTrafficView() {
 									</LayerCard.Description>
 								</div>
 								<div className="flex flex-wrap items-center gap-basalt-space-sm">
-									<SegmentControl
-										value={timelineMode}
-										onValueChange={(next) => setTimelineMode(next as TimelineChartMode)}
-										options={[
-											{ value: 'connections', label: 'Connections' },
-											{ value: 'inbound', label: 'Inbound' },
-											{ value: 'outbound', label: 'Outbound' },
-										]}
-									/>
 									{timelineMode === 'connections' ? (
 										<Badge tone="neutral">Peak {snapshot.summary.peakActive} conc.</Badge>
 									) : timelineMode === 'inbound' ? (
@@ -348,6 +339,15 @@ export function LiveTrafficView() {
 											{snapshot.summary.totalFramesOut.toLocaleString()}f
 										</Badge>
 									)}
+									<SegmentControl
+										value={timelineMode}
+										onValueChange={(next) => setTimelineMode(next as TimelineChartMode)}
+										options={[
+											{ value: 'connections', label: 'Connections' },
+											{ value: 'inbound', label: 'Inbound' },
+											{ value: 'outbound', label: 'Outbound' },
+										]}
+									/>
 								</div>
 							</LayerCard.Header>
 							<LayerCard.Body>
