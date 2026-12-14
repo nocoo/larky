@@ -1,5 +1,6 @@
 import type { ServerWebSocket, WebSocketHandler } from 'bun'
 import type { AuditLogger } from '../audit.ts'
+import type { LiveTelemetryTracker } from '../telemetry.ts'
 
 const MAX_PENDING_FRAMES = 1024
 
@@ -34,12 +35,14 @@ function truncateCloseReason(reason: string): string {
 
 function recordSessionAudit(
 	audit: AuditLogger,
+	telemetry: LiveTelemetryTracker | undefined,
 	data: WsSessionData,
 	statusCode: number,
 	errorCode: string | null,
 ): void {
 	if (data.logged) return
 	data.logged = true
+	const totalMs = Math.round(performance.now() - data.startedAt)
 	audit.log({
 		requestId: data.requestId,
 		owner: data.owner,
@@ -49,9 +52,14 @@ function recordSessionAudit(
 		sourceIp: data.sourceIp,
 		statusCode,
 		upstreamLatencyMs: data.upstreamLatencyMs,
-		totalMs: Math.round(performance.now() - data.startedAt),
+		totalMs,
 		isWebSocket: true,
 		errorCode,
+	})
+	telemetry?.closeConnection(data.requestId, {
+		statusCode,
+		upstreamLatencyMs: data.upstreamLatencyMs,
+		totalMs,
 	})
 }
 
@@ -69,10 +77,23 @@ export function openUpstreamWebSocket(url: string, options: BunWebSocketOptions)
 	return new Ctor(url, options)
 }
 
-export function createWebSocketProxyHandler(audit: AuditLogger): WebSocketHandler<WsSessionData> {
+export function createWebSocketProxyHandler(
+	audit: AuditLogger,
+	telemetry?: LiveTelemetryTracker,
+): WebSocketHandler<WsSessionData> {
 	return {
 		open(ws: ServerWebSocket<WsSessionData>) {
 			const data = ws.data
+			telemetry?.openConnection({
+				id: data.requestId,
+				kind: 'websocket',
+				state: 'connecting',
+				owner: data.owner,
+				routeId: data.routeId,
+				method: 'GET',
+				path: data.path,
+				sourceIp: data.sourceIp,
+			})
 			const wsOptions: BunWebSocketOptions = {
 				headers: data.upstreamHeaders,
 			}
@@ -86,6 +107,10 @@ export function createWebSocketProxyHandler(audit: AuditLogger): WebSocketHandle
 
 			upstream.addEventListener('open', () => {
 				data.upstreamLatencyMs = Math.round(performance.now() - data.startedAt)
+				telemetry?.updateConnection(data.requestId, {
+					state: 'open',
+					upstreamLatencyMs: data.upstreamLatencyMs,
+				})
 				for (const frame of data.pendingFrames) {
 					upstream.send(frame)
 				}
@@ -95,23 +120,35 @@ export function createWebSocketProxyHandler(audit: AuditLogger): WebSocketHandle
 			upstream.addEventListener('message', (event) => {
 				if (ws.readyState !== 1) return
 				if (typeof event.data === 'string') {
+					telemetry?.recordTraffic(data.requestId, {
+						framesOut: 1,
+						bytesOut: Buffer.byteLength(event.data, 'utf8'),
+					})
 					ws.send(event.data)
 				} else if (event.data instanceof ArrayBuffer) {
+					telemetry?.recordTraffic(data.requestId, {
+						framesOut: 1,
+						bytesOut: event.data.byteLength,
+					})
 					ws.send(new Uint8Array(event.data))
 				} else if (ArrayBuffer.isView(event.data)) {
+					telemetry?.recordTraffic(data.requestId, {
+						framesOut: 1,
+						bytesOut: event.data.byteLength,
+					})
 					ws.send(new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength))
 				}
 			})
 
 			upstream.addEventListener('close', (event) => {
-				recordSessionAudit(audit, data, 101, null)
+				recordSessionAudit(audit, telemetry, data, 101, null)
 				if (ws.readyState === 1) {
 					ws.close(sanitizeCloseCode(event.code), truncateCloseReason(event.reason))
 				}
 			})
 
 			upstream.addEventListener('error', () => {
-				recordSessionAudit(audit, data, 502, 'upstream_ws_error')
+				recordSessionAudit(audit, telemetry, data, 502, 'upstream_ws_error')
 				if (ws.readyState === 1) {
 					ws.close(1011, 'Upstream WebSocket error')
 				}
@@ -122,6 +159,9 @@ export function createWebSocketProxyHandler(audit: AuditLogger): WebSocketHandle
 			const data = ws.data
 			const frame: string | Uint8Array =
 				typeof message === 'string' ? message : new Uint8Array(message)
+			const bytesIn =
+				typeof message === 'string' ? Buffer.byteLength(message, 'utf8') : message.byteLength
+			telemetry?.recordTraffic(data.requestId, { framesIn: 1, bytesIn })
 
 			if (data.upstreamSocket && data.upstreamSocket.readyState === WebSocket.OPEN) {
 				data.upstreamSocket.send(frame)
@@ -135,7 +175,7 @@ export function createWebSocketProxyHandler(audit: AuditLogger): WebSocketHandle
 
 		close(ws: ServerWebSocket<WsSessionData>, code: number, reason: string) {
 			const data = ws.data
-			recordSessionAudit(audit, data, 101, null)
+			recordSessionAudit(audit, telemetry, data, 101, null)
 			if (
 				data.upstreamSocket &&
 				(data.upstreamSocket.readyState === WebSocket.CONNECTING ||

@@ -59,7 +59,19 @@ function isSecureRequest(req: Request, url: URL): boolean {
 }
 
 export async function handleAdminRequest(ctx: AdminRequestContext): Promise<Response> {
-	const { req, url, store, auth, clientIp, env, startedAtMs } = ctx
+	const {
+		req,
+		url,
+		store,
+		auth,
+		clientIp,
+		env,
+		startedAtMs,
+		telemetry,
+		rateLimiter,
+		tokenCache,
+		registerStreamCloser,
+	} = ctx
 	const method = req.method.toUpperCase()
 	const subPath = url.pathname.replace(/^\/api\/admin\/?/, '')
 	const segments = subPath ? subPath.split('/').filter(Boolean) : []
@@ -159,6 +171,76 @@ export async function handleAdminRequest(ctx: AdminRequestContext): Promise<Resp
 			recentLogs: store.listAuditLogs({ limit: 20 }),
 		}
 		return Response.json(payload)
+	}
+
+	// ---- Real-Time Connections & Live Telemetry ----
+	if (segments[0] === 'live' && method === 'GET') {
+		const buildSnapshot = () =>
+			telemetry.getSnapshot({
+				routes: store.listRoutes(),
+				keys: store.listKeys(),
+				rateLimiter,
+				tokenCache,
+				startedAtMs,
+			})
+
+		if (segments.length === 1) {
+			return Response.json(buildSnapshot())
+		}
+
+		if (segments.length === 2 && segments[1] === 'stream') {
+			const encoder = new TextEncoder()
+			let cleanup: (() => void) | null = null
+
+			const stream = new ReadableStream<Uint8Array>({
+				start(controller) {
+					let closed = false
+					const sendSnapshot = () => {
+						if (closed) return
+						try {
+							const data = JSON.stringify(buildSnapshot())
+							controller.enqueue(encoder.encode(`event: snapshot\ndata: ${data}\n\n`))
+						} catch {
+							closeStream()
+						}
+					}
+
+					const closeStream = () => {
+						if (closed) return
+						closed = true
+						clearInterval(heartbeat)
+						unsubscribe()
+						unregisterCloser()
+						req.signal.removeEventListener('abort', closeStream)
+						try {
+							controller.close()
+						} catch {
+							// Stream already closed
+						}
+					}
+
+					const unsubscribe = telemetry.subscribe(sendSnapshot)
+					const unregisterCloser = registerStreamCloser(closeStream)
+					const heartbeat = setInterval(sendSnapshot, 2000)
+					req.signal.addEventListener('abort', closeStream)
+					cleanup = closeStream
+
+					sendSnapshot()
+				},
+				cancel() {
+					cleanup?.()
+				},
+			})
+
+			return new Response(stream, {
+				headers: {
+					'content-type': 'text/event-stream; charset=utf-8',
+					'cache-control': 'no-cache, no-transform',
+					connection: 'keep-alive',
+					'x-accel-buffering': 'no',
+				},
+			})
+		}
 	}
 
 	// ---- Models / Routes CRUD ----

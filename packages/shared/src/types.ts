@@ -182,3 +182,105 @@ export interface AdminOverviewResponse {
 	envSecretStatus: Record<string, boolean>
 	recentLogs: AuditLogEntry[]
 }
+
+export type ActiveConnectionKind = GatewayProtocol
+export type ActiveConnectionState = 'connecting' | 'streaming' | 'open'
+
+export interface ActiveConnectionSnapshot {
+	id: string
+	kind: ActiveConnectionKind
+	state: ActiveConnectionState
+	owner: string
+	routeId: string
+	method: string
+	path: string
+	sourceIp: string
+	startedAt: string
+	durationMs: number
+	upstreamLatencyMs: number
+	framesIn: number
+	framesOut: number
+	bytesIn: number
+	bytesOut: number
+}
+
+export interface TelemetryTimeBucket {
+	timestamp: string
+	requests: number
+	errors: number
+	wsSessions: number
+	avgLatencyMs: number
+	p95LatencyMs: number
+	peakActive: number
+}
+
+export interface ProtocolTrafficStat {
+	protocol: ActiveConnectionKind
+	requests: number
+	active: number
+}
+
+export interface StatusTrafficStat {
+	bucket: '2xx' | '4xx' | '5xx' | 'ws'
+	count: number
+}
+
+export interface RouteTrafficStat {
+	routeId: string
+	name: string
+	prefix: string
+	enabled: boolean
+	active: number
+	requests: number
+	errors: number
+	avgLatencyMs: number
+}
+
+export interface CallerTrafficStat {
+	owner: string
+	keyName: string
+	active: number
+	requestsLastMinute: number
+	requestsWindow: number
+	errorsWindow: number
+	rpmLimit: number | null
+	lastUsedAt: string | null
+}
+
+export interface AdminLiveTelemetryResponse {
+	generatedAt: string
+	windowSeconds: number
+	bucketSeconds: number
+	summary: {
+		activeTotal: number
+		activeRest: number
+		activeSse: number
+		activeMultipart: number
+		activeWs: number
+		peakActive: number
+		requestsPerMinute: number
+		requestsWindow: number
+		errorsWindow: number
+		successRate: number
+		avgLatencyMs: number
+		p50LatencyMs: number
+		p95LatencyMs: number
+		totalFramesIn: number
+		totalFramesOut: number
+		totalBytesIn: number
+		totalBytesOut: number
+	}
+	runtime: {
+		uptimeSeconds: number
+		rssMb: number
+		heapUsedMb: number
+		tokenCacheEntries: number
+		sseSubscribers: number
+	}
+	activeConnections: ActiveConnectionSnapshot[]
+	series: TelemetryTimeBucket[]
+	protocols: ProtocolTrafficStat[]
+	statuses: StatusTrafficStat[]
+	routes: RouteTrafficStat[]
+	callers: CallerTrafficStat[]
+}

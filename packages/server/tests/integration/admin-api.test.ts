@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type {
 	AdminAuthStatus,
+	AdminLiveTelemetryResponse,
 	AdminOverviewResponse,
 	AuditLogEntry,
 	GatewayRoute,
@@ -400,5 +401,37 @@ describe('Admin REST API & Live Gateway Hot-Reload integration', () => {
 		} finally {
 			entraServer.stop()
 		}
+	})
+
+	test('serves live telemetry snapshot and SSE stream with real active connections', async () => {
+		const unauthLive = await fetch(`${gateway.baseUrl}/api/admin/live`)
+		expect(unauthLive.status).toBe(401)
+
+		const liveRes = await fetch(`${gateway.baseUrl}/api/admin/live`, {
+			headers: { cookie: sessionCookie },
+		})
+		expect(liveRes.status).toBe(200)
+		const snapshot = (await liveRes.json()) as AdminLiveTelemetryResponse
+		expect(snapshot.series.length).toBe(30)
+		expect(snapshot.summary.requestsWindow).toBeGreaterThanOrEqual(1)
+		expect(snapshot.protocols).toHaveLength(4)
+		expect(snapshot.statuses).toHaveLength(4)
+
+		const abort = new AbortController()
+		const streamRes = await fetch(`${gateway.baseUrl}/api/admin/live/stream`, {
+			headers: { cookie: sessionCookie },
+			signal: abort.signal,
+		})
+		expect(streamRes.status).toBe(200)
+		expect(streamRes.headers.get('content-type')).toContain('text/event-stream')
+		const reader = streamRes.body?.getReader()
+		expect(reader).toBeTruthy()
+		if (!reader) throw new Error('Expected SSE reader')
+		const first = await reader.read()
+		const chunkText = new TextDecoder().decode(first.value)
+		expect(chunkText).toContain('event: snapshot')
+		expect(chunkText).toContain('"activeConnections"')
+		abort.abort()
+		await reader.cancel().catch(() => {})
 	})
 })

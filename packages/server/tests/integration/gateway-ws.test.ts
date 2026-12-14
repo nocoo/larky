@@ -159,4 +159,42 @@ describe('Gateway WebSocket bidirectional bridge integration', () => {
 		expect(wsLogs[0]?.owner).toBe('speedo-realtime')
 		expect(wsLogs[0]?.routeId).toBe('mai')
 	})
+
+	test('upgrades WebSocket without subprotocols and tracks active live session telemetry', async () => {
+		const wsUrl = `${gateway.baseUrl.replace('http://', 'ws://')}/mai/mai/v1/realtime`
+		const ws = openUpstreamWebSocket(wsUrl, {
+			headers: { 'api-key': proxyKey },
+		})
+
+		await new Promise<void>((resolve, reject) => {
+			const timeout = setTimeout(() => reject(new Error('WS open timeout')), 3000)
+			ws.addEventListener('open', () => {
+				ws.send('ping-live')
+			})
+			ws.addEventListener('message', async (event) => {
+				if (event.data === 'echo:ping-live') {
+					clearTimeout(timeout)
+					const liveRes = await fetch(`${gateway.baseUrl}/api/admin/live`)
+					const live = (await liveRes.json()) as {
+						summary: { activeWs: number; totalFramesIn: number; totalFramesOut: number }
+						activeConnections: Array<{ kind: string; owner: string; state: string }>
+					}
+					expect(live.summary.activeWs).toBeGreaterThanOrEqual(1)
+					expect(live.summary.totalFramesIn).toBeGreaterThanOrEqual(1)
+					expect(live.summary.totalFramesOut).toBeGreaterThanOrEqual(1)
+					expect(
+						live.activeConnections.some(
+							(c) => c.kind === 'websocket' && c.owner === 'speedo-realtime' && c.state === 'open',
+						),
+					).toBe(true)
+					ws.close(1000, 'done')
+					resolve()
+				}
+			})
+			ws.addEventListener('error', (err) => {
+				clearTimeout(timeout)
+				reject(err)
+			})
+		})
+	})
 })

@@ -83,6 +83,15 @@ export class ManagedIdentityTokenCache {
 		return lease.token
 	}
 
+	getActiveEntryCount(): number {
+		const current = this.now()
+		let count = 0
+		for (const lease of this.cache.values()) {
+			if (current < lease.expiresOnTimestamp) count++
+		}
+		return count
+	}
+
 	clear(): void {
 		this.cache.clear()
 		this.inflight.clear()

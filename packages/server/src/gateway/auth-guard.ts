@@ -98,6 +98,17 @@ export class SlidingWindowRateLimiter {
 			retryAfterSeconds: 0,
 		}
 	}
+
+	getCount(keyId: string): number {
+		const cutoff = this.now() - this.windowMs
+		const timestamps = this.buckets.get(keyId)
+		if (!timestamps || timestamps.length === 0) return 0
+		let count = 0
+		for (const ts of timestamps) {
+			if (ts > cutoff) count++
+		}
+		return count
+	}
 }
 
 export type GatewayAuthResult =

@@ -16,6 +16,12 @@ import { proxyHttpRequest } from './gateway/http-proxy.ts'
 import { buildUpstreamUrl } from './gateway/router.ts'
 import { ManagedIdentityTokenCache, type TokenFetcher } from './gateway/token-cache.ts'
 import { type WsSessionData, createWebSocketProxyHandler } from './gateway/ws-proxy.ts'
+import {
+	LiveTelemetryTracker,
+	classifyInboundHttpKind,
+	classifyResponseHttpKind,
+	wrapResponseStreamForTelemetry,
+} from './telemetry.ts'
 
 export const LARKY_VERSION = rootPkg.version
 
@@ -27,6 +33,10 @@ export interface AdminRequestContext {
 	clientIp: string
 	env: Record<string, string | undefined>
 	startedAtMs: number
+	telemetry: LiveTelemetryTracker
+	rateLimiter: SlidingWindowRateLimiter
+	tokenCache: ManagedIdentityTokenCache
+	registerStreamCloser: (closer: () => void) => () => void
 }
 
 export type AdminRequestHandler = (ctx: AdminRequestContext) => Promise<Response>
@@ -51,6 +61,7 @@ export interface LarkyServerHandle {
 	server: Server<WsSessionData>
 	store: SqliteStore
 	tokenCache: ManagedIdentityTokenCache
+	telemetry: LiveTelemetryTracker
 	baseUrl: string
 	stop: () => void
 }
@@ -142,6 +153,15 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 			defaultClientId: env.AZURE_CLIENT_ID,
 		})
 	const rateLimiter = new SlidingWindowRateLimiter()
+	const telemetry = new LiveTelemetryTracker()
+	telemetry.hydrateFromAuditLogs(store.listAuditLogs({ limit: 500 }))
+	const streamClosers = new Set<() => void>()
+	const registerStreamCloser = (closer: () => void) => {
+		streamClosers.add(closer)
+		return () => {
+			streamClosers.delete(closer)
+		}
+	}
 	const audit = new AuditLogger(
 		store,
 		options.auditWriteLine ? { writeLine: options.auditWriteLine } : undefined,
@@ -155,7 +175,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 	const server = Bun.serve<WsSessionData>({
 		hostname: host,
 		port,
-		websocket: createWebSocketProxyHandler(audit),
+		websocket: createWebSocketProxyHandler(audit, telemetry),
 		async fetch(req, srv) {
 			const url = new URL(req.url)
 			const reqStart = performance.now()
@@ -191,6 +211,10 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					clientIp: sourceIp,
 					env,
 					startedAtMs,
+					telemetry,
+					rateLimiter,
+					tokenCache,
+					registerStreamCloser,
 				})
 				const isConfigMutation =
 					res.ok &&
@@ -234,6 +258,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 			})
 
 			if (!authz.ok) {
+				const totalMs = Math.round(performance.now() - reqStart)
 				audit.log({
 					requestId,
 					owner: authz.owner,
@@ -243,9 +268,17 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					sourceIp,
 					statusCode: authz.status,
 					upstreamLatencyMs: 0,
-					totalMs: Math.round(performance.now() - reqStart),
+					totalMs,
 					isWebSocket: wsRequested,
 					errorCode: authz.errorCode,
+				})
+				telemetry.recordImmediateEvent({
+					kind: wsRequested ? 'websocket' : classifyInboundHttpKind(req.headers),
+					owner: authz.owner,
+					routeId: authz.routeId,
+					statusCode: authz.status,
+					upstreamLatencyMs: 0,
+					totalMs,
 				})
 				const extraHeaders = authz.retryAfterSeconds
 					? { 'retry-after': String(authz.retryAfterSeconds) }
@@ -259,6 +292,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 			try {
 				credential = await resolveUpstreamCredential(authz.route.auth, tokenCache, env)
 			} catch (err) {
+				const totalMs = Math.round(performance.now() - reqStart)
 				const errorCode =
 					err instanceof MissingUpstreamSecretError
 						? 'missing_upstream_secret'
@@ -272,9 +306,17 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					sourceIp,
 					statusCode: 502,
 					upstreamLatencyMs: 0,
-					totalMs: Math.round(performance.now() - reqStart),
+					totalMs,
 					isWebSocket: wsRequested,
 					errorCode,
+				})
+				telemetry.recordImmediateEvent({
+					kind: wsRequested ? 'websocket' : classifyInboundHttpKind(req.headers),
+					owner: authz.key.owner,
+					routeId: authz.route.id,
+					statusCode: 502,
+					upstreamLatencyMs: 0,
+					totalMs,
 				})
 				return jsonError(502, errorCode, 'Failed to acquire upstream authentication credential')
 			}
@@ -293,13 +335,10 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 							.filter(Boolean)
 					: []
 
-				const upgradeHeaders: Record<string, string> = {}
-				if (protocols[0]) {
-					upgradeHeaders['sec-websocket-protocol'] = protocols[0]
-				}
+				const upgradeHeaders = protocols[0] ? { 'sec-websocket-protocol': protocols[0] } : undefined
 
 				const upgraded = srv.upgrade(req, {
-					headers: upgradeHeaders,
+					...(upgradeHeaders ? { headers: upgradeHeaders } : {}),
 					data: {
 						requestId,
 						owner: authz.key.owner,
@@ -322,6 +361,22 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 			}
 
 			// 4b. Zero-buffering HTTP / SSE / Multipart pass-through
+			const initialKind = classifyInboundHttpKind(req.headers)
+			const rawContentLength = Number(req.headers.get('content-length') ?? 0)
+			const inboundBytes =
+				Number.isFinite(rawContentLength) && rawContentLength > 0 ? rawContentLength : 0
+			telemetry.openConnection({
+				id: requestId,
+				kind: initialKind,
+				state: 'connecting',
+				owner: authz.key.owner,
+				routeId: authz.route.id,
+				method: req.method,
+				path: url.pathname,
+				sourceIp,
+				bytesIn: inboundBytes,
+			})
+
 			try {
 				const { response, upstreamLatencyMs } = await proxyHttpRequest(req, {
 					route: authz.route,
@@ -329,6 +384,13 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					search: url.search,
 					credential,
 					allowInsecureLoopback: allowLoopbackUpstream,
+				})
+
+				const finalKind = classifyResponseHttpKind(initialKind, response.headers)
+				telemetry.updateConnection(requestId, {
+					kind: finalKind,
+					state: 'streaming',
+					upstreamLatencyMs,
 				})
 
 				audit.log({
@@ -345,8 +407,25 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					errorCode: response.status >= 400 ? 'upstream_http_error' : null,
 				})
 
-				return response
+				return wrapResponseStreamForTelemetry(response, {
+					onChunk(byteLength) {
+						telemetry.recordTraffic(requestId, { framesOut: 1, bytesOut: byteLength })
+					},
+					onComplete() {
+						telemetry.closeConnection(requestId, {
+							statusCode: response.status,
+							upstreamLatencyMs,
+							totalMs: Math.round(performance.now() - reqStart),
+						})
+					},
+				})
 			} catch {
+				const totalMs = Math.round(performance.now() - reqStart)
+				telemetry.closeConnection(requestId, {
+					statusCode: 502,
+					upstreamLatencyMs: 0,
+					totalMs,
+				})
 				audit.log({
 					requestId,
 					owner: authz.key.owner,
@@ -356,7 +435,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					sourceIp,
 					statusCode: 502,
 					upstreamLatencyMs: 0,
-					totalMs: Math.round(performance.now() - reqStart),
+					totalMs,
 					isWebSocket: false,
 					errorCode: 'upstream_unreachable',
 				})
@@ -371,8 +450,14 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 		server,
 		store,
 		tokenCache,
+		telemetry,
 		baseUrl,
 		stop() {
+			for (const close of Array.from(streamClosers)) {
+				close()
+			}
+			streamClosers.clear()
+			telemetry.closeAllSubscribers()
 			server.stop(true)
 			store.close()
 		},
