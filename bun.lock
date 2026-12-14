@@ -12,7 +12,7 @@
     },
     "packages/server": {
       "name": "@larky/server",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "dependencies": {
         "@azure/identity": "^4.9.0",
         "@larky/shared": "workspace:*",
@@ -20,11 +20,11 @@
     },
     "packages/shared": {
       "name": "@larky/shared",
-      "version": "0.5.0",
+      "version": "0.5.1",
     },
     "packages/web": {
       "name": "@larky/web",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "dependencies": {
         "@azure/msal-browser": "^5.31.0",
         "@larky/shared": "workspace:*",

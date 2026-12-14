@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.5.1 - 2026-12-15
+
+### Fixed
+- Prioritize `CF-Connecting-IP` over `X-Forwarded-For` when `trustProxyHeaders` is enabled so IP allow/deny rules evaluate the verified Cloudflare client IP behind Orange Cloud proxy.
+- Preserve existing Azure Container Apps `customDomains` bindings and `LARKY_PUBLIC_ORIGIN` across `scripts/deploy-azure.ts` redeployments.
+
+### Documentation
+- Document Cloudflare Orange Cloud + Origin CA custom domain binding workflow in `docs/02-azure-deployment.md`.
+
 ## v0.5.0 - 2026-12-14
 
 ### Added
