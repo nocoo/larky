@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.5.0 - 2026-12-14
+
+### Added
+- Hexly project identity service (`GET /api/admin/projects/:slug`, backed by `https://hexly.ai/api/projects/<owner>/<repo>` with 1h hit cache, 5m miss cache, and strict HTTPS validation) enriching caller projects (`Rosō`, `Speedo`, `Mico`, etc.) with official icons, titles, descriptions, and GitHub/Website/Hexly links across Live Traffic, API Keys, Overview, and Audit Logs.
+
+### Changed
+- Locked the Entra login badge to exact ISO 7810 ID-1 / CR80 bank-card portrait proportions (`w-[17rem] aspect-[54/86]`, `272×433px`).
+- Placed the summary badge to the left of the `Connections | Inbound | Outbound` segment control in the Live Traffic timeline header.
+
+### Fixed
+- Hardened Microsoft Graph avatar retrieval to match `ai-arsenal` (fallback from `/me/photos/96x96/$value` to `/me/photo/$value`, normalize `application/octet-stream` to `image/jpeg`, 8s timeout) and added `msal.ssoSilent` fallback so existing Entra cookie sessions automatically hydrate their real AAD profile photo without re-login.
+
 ## v0.4.0 - 2026-12-14
 
 ### Added
