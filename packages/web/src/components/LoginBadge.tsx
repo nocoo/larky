@@ -103,7 +103,7 @@ export function LoginBadge({
 					<div
 						data-basalt-surface-root=""
 						data-testid="login-badge"
-						className="relative flex w-80 max-w-full flex-col overflow-hidden rounded-2xl bg-basalt-card ring-1 ring-basalt-border/80 animate-basalt-tab-in motion-reduce:animate-none"
+						className="relative flex w-72 max-w-full flex-col overflow-hidden rounded-2xl bg-basalt-card ring-1 ring-basalt-border/80 animate-basalt-tab-in motion-reduce:animate-none"
 						style={{ boxShadow: BADGE_CARD_SHADOW }}
 					>
 						<div className="bg-basalt-primary px-5 py-4">
@@ -136,7 +136,7 @@ export function LoginBadge({
 							</div>
 						</div>
 
-						<div className="flex flex-col items-center px-6 py-7">
+						<div className="flex flex-col items-center px-5 py-6">
 							<div className="size-24 shrink-0 overflow-hidden rounded-full ring-2 ring-basalt-border shadow-basalt-control">
 								<img
 									src="/admin/login-mark.png"
@@ -189,7 +189,7 @@ export function LoginBadge({
 							</div>
 						</div>
 
-						<div className="flex shrink-0 items-center justify-center gap-2 border-t border-basalt-border bg-basalt-secondary/50 px-5 py-3">
+						<div className="flex shrink-0 items-center justify-center gap-2 border-t border-basalt-border bg-basalt-secondary/50 px-4 py-3">
 							<div
 								className={`h-2 w-2 animate-pulse rounded-full motion-reduce:animate-none ${
 									hasEntra ? 'bg-basalt-success' : 'bg-basalt-warning'
