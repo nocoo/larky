@@ -11,6 +11,8 @@ import {
 	type IpRule,
 	type IpRuleInput,
 	type IpRuleMode,
+	type ObservedModelStat,
+	type ProtocolModelMappings,
 	type ProxyKeyCreateInput,
 	type ProxyKeyCreateResult,
 	type ProxyKeyRecord,
@@ -34,6 +36,8 @@ interface RouteRow {
 	auth_json: string
 	allowed_path_prefixes_json: string
 	protocols_json: string
+	model_mappings_json?: string | null
+	allowed_models_json?: string | null
 	enabled: number
 	description: string
 	created_at: string
@@ -47,6 +51,7 @@ interface ProxyKeyRow {
 	key_prefix: string
 	key_hash: string
 	allowed_routes_json: string
+	allowed_models_json?: string | null
 	allowed_cidrs_json: string
 	rpm_limit: number | null
 	enabled: number
@@ -109,6 +114,10 @@ function mapRoute(row: RouteRow): GatewayRoute {
 		auth: JSON.parse(row.auth_json) as UpstreamAuthProfile,
 		allowedPathPrefixes: JSON.parse(row.allowed_path_prefixes_json) as string[],
 		protocols: JSON.parse(row.protocols_json) as GatewayProtocol[],
+		modelMappings: row.model_mappings_json
+			? (JSON.parse(row.model_mappings_json) as ProtocolModelMappings)
+			: {},
+		allowedModels: row.allowed_models_json ? (JSON.parse(row.allowed_models_json) as string[]) : [],
 		enabled: row.enabled === 1,
 		description: row.description,
 		createdAt: row.created_at,
@@ -124,6 +133,7 @@ function mapKey(row: ProxyKeyRow): ProxyKeyRecord {
 		keyPrefix: row.key_prefix,
 		keyHash: row.key_hash,
 		allowedRoutes: JSON.parse(row.allowed_routes_json) as string[],
+		allowedModels: row.allowed_models_json ? (JSON.parse(row.allowed_models_json) as string[]) : [],
 		allowedCidrs: JSON.parse(row.allowed_cidrs_json) as string[],
 		rpmLimit: row.rpm_limit,
 		enabled: row.enabled === 1,
@@ -199,6 +209,27 @@ export class SqliteStore {
 	}
 
 	private ensureMigrations(): void {
+		const routeCols = this.db
+			.query<{ name: string }, []>('PRAGMA table_info(routes)')
+			.all()
+			.map((c) => c.name)
+		if (!routeCols.includes('model_mappings_json')) {
+			this.db.exec(`ALTER TABLE routes ADD COLUMN model_mappings_json TEXT NOT NULL DEFAULT '{}';`)
+		}
+		if (!routeCols.includes('allowed_models_json')) {
+			this.db.exec(`ALTER TABLE routes ADD COLUMN allowed_models_json TEXT NOT NULL DEFAULT '[]';`)
+		}
+
+		const keyCols = this.db
+			.query<{ name: string }, []>('PRAGMA table_info(proxy_keys)')
+			.all()
+			.map((c) => c.name)
+		if (!keyCols.includes('allowed_models_json')) {
+			this.db.exec(
+				`ALTER TABLE proxy_keys ADD COLUMN allowed_models_json TEXT NOT NULL DEFAULT '[]';`,
+			)
+		}
+
 		const cols = this.db
 			.query<{ name: string }, []>('PRAGMA table_info(audit_logs)')
 			.all()
@@ -299,8 +330,9 @@ export class SqliteStore {
 				`INSERT INTO routes (
 					id, name, model_name, prefix, upstream_host, strip_prefix,
 					auth_json, allowed_path_prefixes_json, protocols_json,
+					model_mappings_json, allowed_models_json,
 					enabled, description, created_at, updated_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				id,
@@ -312,6 +344,8 @@ export class SqliteStore {
 				JSON.stringify(data.auth),
 				JSON.stringify(data.allowedPathPrefixes),
 				JSON.stringify(data.protocols),
+				JSON.stringify(data.modelMappings),
+				JSON.stringify(data.allowedModels),
 				data.enabled ? 1 : 0,
 				data.description,
 				now,
@@ -337,6 +371,8 @@ export class SqliteStore {
 			auth: patch.auth ?? existing.auth,
 			allowedPathPrefixes: patch.allowedPathPrefixes ?? existing.allowedPathPrefixes,
 			protocols: patch.protocols ?? existing.protocols,
+			modelMappings: patch.modelMappings ?? existing.modelMappings,
+			allowedModels: patch.allowedModels ?? existing.allowedModels,
 			enabled: patch.enabled ?? existing.enabled,
 			description: patch.description ?? existing.description,
 		}
@@ -351,6 +387,7 @@ export class SqliteStore {
 				`UPDATE routes SET
 					name = ?, model_name = ?, prefix = ?, upstream_host = ?, strip_prefix = ?,
 					auth_json = ?, allowed_path_prefixes_json = ?, protocols_json = ?,
+					model_mappings_json = ?, allowed_models_json = ?,
 					enabled = ?, description = ?, updated_at = ?
 				WHERE id = ?`,
 			)
@@ -363,6 +400,8 @@ export class SqliteStore {
 				JSON.stringify(data.auth),
 				JSON.stringify(data.allowedPathPrefixes),
 				JSON.stringify(data.protocols),
+				JSON.stringify(data.modelMappings),
+				JSON.stringify(data.allowedModels),
 				data.enabled ? 1 : 0,
 				data.description,
 				now,
@@ -406,9 +445,9 @@ export class SqliteStore {
 			.query(
 				`INSERT INTO proxy_keys (
 					id, name, owner, key_prefix, key_hash, allowed_routes_json,
-					allowed_cidrs_json, rpm_limit, enabled, expires_at, last_used_at,
+					allowed_models_json, allowed_cidrs_json, rpm_limit, enabled, expires_at, last_used_at,
 					created_at, updated_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				id,
@@ -417,6 +456,7 @@ export class SqliteStore {
 				generated.keyPrefix,
 				generated.keyHash,
 				JSON.stringify(data.allowedRoutes),
+				JSON.stringify(data.allowedModels),
 				JSON.stringify(data.allowedCidrs),
 				data.rpmLimit,
 				data.enabled ? 1 : 0,
@@ -445,9 +485,9 @@ export class SqliteStore {
 			.query(
 				`INSERT INTO proxy_keys (
 					id, name, owner, key_prefix, key_hash, allowed_routes_json,
-					allowed_cidrs_json, rpm_limit, enabled, expires_at, last_used_at,
+					allowed_models_json, allowed_cidrs_json, rpm_limit, enabled, expires_at, last_used_at,
 					created_at, updated_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				id,
@@ -456,6 +496,7 @@ export class SqliteStore {
 				keyPrefix,
 				input.keyHash,
 				JSON.stringify(data.allowedRoutes),
+				JSON.stringify(data.allowedModels),
 				JSON.stringify(data.allowedCidrs),
 				data.rpmLimit,
 				data.enabled ? 1 : 0,
@@ -478,6 +519,7 @@ export class SqliteStore {
 			name: patch.name ?? existing.name,
 			owner: patch.owner ?? existing.owner,
 			allowedRoutes: patch.allowedRoutes ?? existing.allowedRoutes,
+			allowedModels: patch.allowedModels ?? existing.allowedModels,
 			allowedCidrs: patch.allowedCidrs ?? existing.allowedCidrs,
 			rpmLimit: patch.rpmLimit === undefined ? existing.rpmLimit : patch.rpmLimit,
 			enabled: patch.enabled ?? existing.enabled,
@@ -492,7 +534,7 @@ export class SqliteStore {
 		this.db
 			.query(
 				`UPDATE proxy_keys SET
-					name = ?, owner = ?, allowed_routes_json = ?, allowed_cidrs_json = ?,
+					name = ?, owner = ?, allowed_routes_json = ?, allowed_models_json = ?, allowed_cidrs_json = ?,
 					rpm_limit = ?, enabled = ?, expires_at = ?, updated_at = ?
 				WHERE id = ?`,
 			)
@@ -500,6 +542,7 @@ export class SqliteStore {
 				data.name,
 				data.owner,
 				JSON.stringify(data.allowedRoutes),
+				JSON.stringify(data.allowedModels),
 				JSON.stringify(data.allowedCidrs),
 				data.rpmLimit,
 				data.enabled ? 1 : 0,
@@ -773,6 +816,51 @@ export class SqliteStore {
 		}
 	}
 
+	get24hObservedModels(): ObservedModelStat[] {
+		const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+		const rows = this.db
+			.query<
+				{
+					model: string
+					route_id: string | null
+					total: number
+					errors: number | null
+					avg_ms: number | null
+					last_seen: string
+					ws_count: number | null
+					http_count: number | null
+				},
+				[string]
+			>(
+				`SELECT
+					COALESCE(NULLIF(response_model, ''), NULLIF(requested_model, '')) AS model,
+					route_id,
+					COUNT(*) AS total,
+					SUM(CASE WHEN status_code >= 400 THEN 1 ELSE 0 END) AS errors,
+					AVG(total_ms) AS avg_ms,
+					MAX(timestamp) AS last_seen,
+					SUM(CASE WHEN is_websocket = 1 THEN 1 ELSE 0 END) AS ws_count,
+					SUM(CASE WHEN is_websocket = 0 THEN 1 ELSE 0 END) AS http_count
+				FROM audit_logs
+				WHERE timestamp >= ?
+					AND COALESCE(NULLIF(response_model, ''), NULLIF(requested_model, '')) IS NOT NULL
+				GROUP BY model, route_id
+				ORDER BY total DESC, last_seen DESC`,
+			)
+			.all(cutoff)
+
+		return rows.map((row) => ({
+			model: row.model,
+			routeId: row.route_id,
+			requests24h: row.total,
+			errors24h: row.errors ?? 0,
+			avgLatencyMs: Math.round(row.avg_ms ?? 0),
+			lastSeenAt: row.last_seen,
+			wsRequests24h: row.ws_count ?? 0,
+			httpRequests24h: row.http_count ?? 0,
+		}))
+	}
+
 	// ---- Optional Env Bootstrap (only when tables are empty) ----
 
 	seedFromEnv(env: Record<string, string | undefined>): void {
@@ -791,6 +879,7 @@ export class SqliteStore {
 				owner: string
 				keyHash: string
 				allowedRoutes: string[]
+				allowedModels?: string[]
 				allowedCidrs?: string[]
 				rpmLimit?: number | null
 			}>
@@ -801,6 +890,7 @@ export class SqliteStore {
 						owner: item.owner,
 						keyHash: item.keyHash,
 						allowedRoutes: item.allowedRoutes,
+						allowedModels: item.allowedModels,
 						allowedCidrs: item.allowedCidrs,
 						rpmLimit: item.rpmLimit,
 					})

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AdminOverviewResponse } from '@larky/shared'
 import {
+	buildObservedModelRows,
 	buildOverviewMetrics,
 	computeErrorRatePct,
 	formatUptime,
@@ -43,6 +44,28 @@ describe('overview ViewModel', () => {
 				avgLatencyMs: 14,
 			},
 			envSecretStatus: {},
+			observedModels: [
+				{
+					model: 'MAI-Transcribe-2.5',
+					routeId: 'mai',
+					requests24h: 30,
+					errors24h: 3,
+					avgLatencyMs: 210,
+					lastSeenAt: '2026-12-15T00:00:00.000Z',
+					wsRequests24h: 0,
+					httpRequests24h: 30,
+				},
+				{
+					model: 'mai-transcribe-2-streaming',
+					routeId: 'mai',
+					requests24h: 70,
+					errors24h: 0,
+					avgLatencyMs: 90,
+					lastSeenAt: '2026-12-15T00:01:00.000Z',
+					wsRequests24h: 70,
+					httpRequests24h: 0,
+				},
+			],
 			recentLogs: [],
 		}
 
@@ -53,5 +76,12 @@ describe('overview ViewModel', () => {
 		expect(metrics[2]?.value).toBe('2 allow · 1 deny')
 		expect(metrics[3]?.value).toBe('120')
 		expect(metrics[3]?.subtitle).toContain('5.0% errors')
+
+		const rows = buildObservedModelRows(overview.observedModels)
+		expect(rows).toHaveLength(2)
+		expect(rows[0]?.sharePct).toBe(30)
+		expect(rows[0]?.errorRatePct).toBe('10.0%')
+		expect(rows[1]?.sharePct).toBe(70)
+		expect(rows[1]?.errorRatePct).toBe('0.0%')
 	})
 })

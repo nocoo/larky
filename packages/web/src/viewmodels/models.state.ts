@@ -2,6 +2,7 @@ import {
 	type GatewayProtocol,
 	type GatewayRoute,
 	type GatewayRouteInput,
+	type ProtocolModelMappings,
 	type ValidationResult,
 	validateRouteInput,
 } from '@larky/shared'
@@ -22,8 +23,17 @@ export interface RouteDraft {
 	headerMode: 'api-key' | 'authorization_bearer' | 'x-goog-api-key'
 	allowedPathPrefixesText: string
 	protocols: GatewayProtocol[]
+	modelMappings: Record<GatewayProtocol, string>
+	allowedModelsText: string
 	enabled: boolean
 	description: string
+}
+
+const EMPTY_MAPPINGS: Record<GatewayProtocol, string> = {
+	rest: '',
+	sse: '',
+	multipart: '',
+	websocket: '',
 }
 
 export function createEmptyRouteDraft(): RouteDraft {
@@ -41,6 +51,8 @@ export function createEmptyRouteDraft(): RouteDraft {
 		headerMode: 'authorization_bearer',
 		allowedPathPrefixesText: '',
 		protocols: ['rest', 'sse'],
+		modelMappings: { ...EMPTY_MAPPINGS },
+		allowedModelsText: '',
 		enabled: true,
 		description: '',
 	}
@@ -61,6 +73,13 @@ export function routeToDraft(route: GatewayRoute): RouteDraft {
 		headerMode: route.auth.kind === 'upstream_key' ? route.auth.headerMode : 'authorization_bearer',
 		allowedPathPrefixesText: route.allowedPathPrefixes.join('\n'),
 		protocols: [...route.protocols],
+		modelMappings: {
+			rest: route.modelMappings?.rest ?? '',
+			sse: route.modelMappings?.sse ?? '',
+			multipart: route.modelMappings?.multipart ?? '',
+			websocket: route.modelMappings?.websocket ?? '',
+		},
+		allowedModelsText: (route.allowedModels ?? []).join('\n'),
 		enabled: route.enabled,
 		description: route.description,
 	}
@@ -74,6 +93,16 @@ function splitListText(text: string): string[] {
 }
 
 export function buildRouteInputFromDraft(draft: RouteDraft): ValidationResult<GatewayRouteInput> {
+	const activeProtocols: GatewayProtocol[] =
+		draft.protocols.length > 0 ? draft.protocols : ['rest', 'sse']
+	const modelMappings: ProtocolModelMappings = {}
+	for (const proto of activeProtocols) {
+		const target = draft.modelMappings[proto]?.trim()
+		if (target) {
+			modelMappings[proto] = target
+		}
+	}
+
 	const input: GatewayRouteInput = {
 		...(draft.id.trim() ? { id: draft.id.trim() } : {}),
 		name: draft.name,
@@ -94,7 +123,9 @@ export function buildRouteInputFromDraft(draft: RouteDraft): ValidationResult<Ga
 						headerMode: draft.headerMode,
 					},
 		allowedPathPrefixes: splitListText(draft.allowedPathPrefixesText),
-		protocols: draft.protocols.length > 0 ? draft.protocols : ['rest', 'sse'],
+		protocols: activeProtocols,
+		modelMappings,
+		allowedModels: splitListText(draft.allowedModelsText),
 		enabled: draft.enabled,
 		description: draft.description,
 	}
@@ -123,11 +154,26 @@ export function filterRoutes(
 			route.prefix,
 			route.upstreamHost,
 			route.description,
+			...Object.values(route.modelMappings ?? {}),
+			...(route.allowedModels ?? []),
 		]
 			.join(' ')
 			.toLowerCase()
 		return haystack.includes(needle)
 	})
+}
+
+export function formatProtocolShortLabel(protocol: GatewayProtocol): string {
+	switch (protocol) {
+		case 'websocket':
+			return 'WS'
+		case 'multipart':
+			return 'MULTI'
+		case 'sse':
+			return 'SSE'
+		case 'rest':
+			return 'REST'
+	}
 }
 
 export function describeAuthSummary(

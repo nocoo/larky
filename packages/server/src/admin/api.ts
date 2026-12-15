@@ -233,6 +233,7 @@ export async function handleAdminRequest(ctx: AdminRequestContext): Promise<Resp
 				avgLatencyMs: stats.avgLatencyMs,
 			},
 			envSecretStatus: computeEnvSecretStatus(routes, env),
+			observedModels: store.get24hObservedModels(),
 			recentLogs: store.listAuditLogs({ limit: 20 }),
 		}
 		return Response.json(payload)
@@ -315,6 +316,7 @@ export async function handleAdminRequest(ctx: AdminRequestContext): Promise<Resp
 			return Response.json({
 				routes,
 				envSecretStatus: computeEnvSecretStatus(routes, env),
+				observedModels: store.get24hObservedModels(),
 			})
 		}
 

@@ -12,6 +12,8 @@ export type UpstreamAuthProfile =
 
 export type GatewayProtocol = 'rest' | 'sse' | 'multipart' | 'websocket'
 
+export type ProtocolModelMappings = Partial<Record<GatewayProtocol, string>>
+
 export interface GatewayRoute {
 	id: string
 	name: string
@@ -22,6 +24,8 @@ export interface GatewayRoute {
 	auth: UpstreamAuthProfile
 	allowedPathPrefixes: string[]
 	protocols: GatewayProtocol[]
+	modelMappings: ProtocolModelMappings
+	allowedModels: string[]
 	enabled: boolean
 	description: string
 	createdAt: string
@@ -38,6 +42,8 @@ export interface GatewayRouteInput {
 	auth: UpstreamAuthProfile
 	allowedPathPrefixes?: string[]
 	protocols?: GatewayProtocol[]
+	modelMappings?: ProtocolModelMappings
+	allowedModels?: string[]
 	enabled?: boolean
 	description?: string
 }
@@ -49,6 +55,7 @@ export interface ProxyKeyRecord {
 	keyPrefix: string
 	keyHash: string
 	allowedRoutes: string[]
+	allowedModels: string[]
 	allowedCidrs: string[]
 	rpmLimit: number | null
 	enabled: boolean
@@ -62,6 +69,7 @@ export interface ProxyKeyCreateInput {
 	name: string
 	owner: string
 	allowedRoutes: string[]
+	allowedModels?: string[]
 	allowedCidrs?: string[]
 	rpmLimit?: number | null
 	enabled?: boolean
@@ -72,6 +80,7 @@ export interface ProxyKeyUpdateInput {
 	name?: string
 	owner?: string
 	allowedRoutes?: string[]
+	allowedModels?: string[]
 	allowedCidrs?: string[]
 	rpmLimit?: number | null
 	enabled?: boolean
@@ -164,6 +173,17 @@ export interface AdminAuthStatus {
 	user: AdminSessionUser | null
 }
 
+export interface ObservedModelStat {
+	model: string
+	routeId: string | null
+	requests24h: number
+	errors24h: number
+	avgLatencyMs: number
+	lastSeenAt: string
+	wsRequests24h: number
+	httpRequests24h: number
+}
+
 export interface AdminOverviewResponse {
 	version: string
 	uptimeSeconds: number
@@ -183,6 +203,7 @@ export interface AdminOverviewResponse {
 		avgLatencyMs: number
 	}
 	envSecretStatus: Record<string, boolean>
+	observedModels: ObservedModelStat[]
 	recentLogs: AuditLogEntry[]
 }
 

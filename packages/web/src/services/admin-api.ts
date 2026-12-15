@@ -11,6 +11,7 @@ import type {
 	IpCheckResult,
 	IpRule,
 	IpRuleInput,
+	ObservedModelStat,
 	ProxyKeyCreateInput,
 	ProxyKeyCreateResult,
 	ProxyKeyRecord,
@@ -134,6 +135,7 @@ export function subscribeLiveTelemetry(handlers: {
 export function fetchRoutes(): Promise<{
 	routes: GatewayRoute[]
 	envSecretStatus: Record<string, boolean>
+	observedModels: ObservedModelStat[]
 }> {
 	return requestJson('/api/admin/routes')
 }

@@ -5,6 +5,7 @@ import {
 	createEmptyRouteDraft,
 	describeAuthSummary,
 	filterRoutes,
+	formatProtocolShortLabel,
 	routeToDraft,
 } from '../../src/viewmodels/models.state.ts'
 
@@ -19,6 +20,11 @@ const ROUTES: GatewayRoute[] = [
 		auth: { kind: 'entra_mi', scope: 'https://ai.azure.com/.default' },
 		allowedPathPrefixes: ['/speechtotext'],
 		protocols: ['multipart', 'websocket'],
+		modelMappings: {
+			multipart: 'MAI-Transcribe-2.5',
+			websocket: 'mai-transcribe-2-streaming',
+		},
+		allowedModels: ['MAI-Transcribe-2*'],
 		enabled: true,
 		description: 'Realtime transcription',
 		createdAt: '2026-01-01T00:00:00.000Z',
@@ -38,6 +44,8 @@ const ROUTES: GatewayRoute[] = [
 		},
 		allowedPathPrefixes: [],
 		protocols: ['rest', 'sse'],
+		modelMappings: {},
+		allowedModels: [],
 		enabled: false,
 		description: 'External reasoning model',
 		createdAt: '2026-01-01T00:00:00.000Z',
@@ -60,12 +68,25 @@ describe('models ViewModel', () => {
 
 		const draft = routeToDraft(ROUTES[0] as GatewayRoute)
 		expect(draft.allowedPathPrefixesText).toBe('/speechtotext')
+		expect(draft.modelMappings.multipart).toBe('MAI-Transcribe-2.5')
+		expect(draft.modelMappings.websocket).toBe('mai-transcribe-2-streaming')
+		expect(draft.allowedModelsText).toBe('MAI-Transcribe-2*')
 		const built = buildRouteInputFromDraft(draft)
 		expect(built.ok).toBe(true)
 		if (built.ok) {
 			expect(built.value.prefix).toBe('/mai')
 			expect(built.value.allowedPathPrefixes).toEqual(['/speechtotext'])
+			expect(built.value.modelMappings).toEqual({
+				multipart: 'MAI-Transcribe-2.5',
+				websocket: 'mai-transcribe-2-streaming',
+			})
+			expect(built.value.allowedModels).toEqual(['MAI-Transcribe-2*'])
 		}
+
+		expect(formatProtocolShortLabel('websocket')).toBe('WS')
+		expect(formatProtocolShortLabel('multipart')).toBe('MULTI')
+		expect(formatProtocolShortLabel('sse')).toBe('SSE')
+		expect(formatProtocolShortLabel('rest')).toBe('REST')
 
 		const bad = buildRouteInputFromDraft({ ...empty, name: '', prefix: '/admin' })
 		expect(bad.ok).toBe(false)

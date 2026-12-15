@@ -13,6 +13,7 @@ export interface KeyDraft {
 	owner: string
 	allRoutes: boolean
 	selectedRoutes: string[]
+	allowedModelsText: string
 	allowedCidrsText: string
 	rpmLimitText: string
 	expiresAt: string
@@ -36,7 +37,13 @@ export function filterKeys(
 		const status = getKeyStatus(key, nowMs)
 		if (statusFilter !== 'all' && status !== statusFilter) return false
 		if (!needle) return true
-		const haystack = [key.name, key.owner, key.keyPrefix, ...key.allowedRoutes]
+		const haystack = [
+			key.name,
+			key.owner,
+			key.keyPrefix,
+			...key.allowedRoutes,
+			...(key.allowedModels ?? []),
+		]
 			.join(' ')
 			.toLowerCase()
 		return haystack.includes(needle)
@@ -49,6 +56,7 @@ export function createEmptyKeyDraft(): KeyDraft {
 		owner: '',
 		allRoutes: true,
 		selectedRoutes: [],
+		allowedModelsText: '',
 		allowedCidrsText: '',
 		rpmLimitText: '',
 		expiresAt: '',
@@ -63,6 +71,7 @@ export function keyToDraft(key: ProxyKeyRecord): KeyDraft {
 		owner: key.owner,
 		allRoutes,
 		selectedRoutes: allRoutes ? [] : [...key.allowedRoutes],
+		allowedModelsText: (key.allowedModels ?? []).join('\n'),
 		allowedCidrsText: key.allowedCidrs.join('\n'),
 		rpmLimitText: key.rpmLimit === null ? '' : String(key.rpmLimit),
 		expiresAt: key.expiresAt ? key.expiresAt.slice(0, 10) : '',
@@ -79,6 +88,11 @@ export function buildKeyInputFromDraft(draft: KeyDraft): ValidationResult<ProxyK
 		rpmLimit = Number(draft.rpmLimitText.trim())
 	}
 
+	const allowedModels = draft.allowedModelsText
+		.split(/[\n,]/)
+		.map((s) => s.trim())
+		.filter(Boolean)
+
 	const allowedCidrs = draft.allowedCidrsText
 		.split(/[\n,]/)
 		.map((s) => s.trim())
@@ -93,6 +107,7 @@ export function buildKeyInputFromDraft(draft: KeyDraft): ValidationResult<ProxyK
 		name: draft.name,
 		owner: draft.owner,
 		allowedRoutes,
+		allowedModels,
 		allowedCidrs,
 		rpmLimit,
 		enabled: draft.enabled,

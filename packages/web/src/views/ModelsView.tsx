@@ -1,4 +1,4 @@
-import type { GatewayProtocol, GatewayRoute } from '@larky/shared'
+import type { GatewayProtocol, GatewayRoute, ObservedModelStat } from '@larky/shared'
 import { Badge } from '@nocoo/basalt/components/badge'
 import { Banner } from '@nocoo/basalt/components/banner'
 import { Button } from '@nocoo/basalt/components/button'
@@ -45,6 +45,7 @@ import {
 	createEmptyRouteDraft,
 	describeAuthSummary,
 	filterRoutes,
+	formatProtocolShortLabel,
 	routeToDraft,
 } from '../viewmodels/models.state.ts'
 
@@ -58,6 +59,7 @@ const ALL_PROTOCOLS: Array<{ id: GatewayProtocol; label: string }> = [
 export function ModelsView({ onChanged }: { onChanged: () => void }) {
 	const [routes, setRoutes] = useState<GatewayRoute[]>([])
 	const [envSecretStatus, setEnvSecretStatus] = useState<Record<string, boolean>>({})
+	const [observedModels, setObservedModels] = useState<ObservedModelStat[]>([])
 	const [loading, setLoading] = useState(true)
 	const [error, setError] = useState('')
 	const [query, setQuery] = useState('')
@@ -80,6 +82,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 			const res = await fetchRoutes()
 			setRoutes(res.routes)
 			setEnvSecretStatus(res.envSecretStatus)
+			setObservedModels(res.observedModels ?? [])
 		} catch (err) {
 			setError(err instanceof Error ? err.message : 'Failed to load routes')
 		} finally {
@@ -95,6 +98,17 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 		() => filterRoutes(routes, query, authFilter),
 		[routes, query, authFilter],
 	)
+
+	const observedByRoute = useMemo(() => {
+		const map = new Map<string, ObservedModelStat[]>()
+		for (const item of observedModels) {
+			if (!item.routeId) continue
+			const list = map.get(item.routeId) ?? []
+			list.push(item)
+			map.set(item.routeId, list)
+		}
+		return map
+	}, [observedModels])
 
 	const openCreate = () => {
 		setEditingId(null)
@@ -178,15 +192,31 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 	const columns: DataTableColumn<GatewayRoute>[] = [
 		{
 			id: 'name',
-			header: 'Model / Route',
-			accessor: (row) => (
-				<div className="flex flex-col">
-					<span className="font-medium text-basalt-foreground">{row.name}</span>
-					<span className="text-basalt-xs text-basalt-muted-foreground">
-						{row.modelName ? `${row.modelName} · ` : ''}id: {row.id}
-					</span>
-				</div>
-			),
+			header: 'Route & Observed Models',
+			accessor: (row) => {
+				const seen = observedByRoute.get(row.id) ?? []
+				return (
+					<div className="flex flex-col gap-1">
+						<div className="flex flex-col">
+							<span className="font-medium text-basalt-foreground">{row.name}</span>
+							<span className="text-basalt-xs text-basalt-muted-foreground">
+								{row.modelName ? `${row.modelName} · ` : ''}id: {row.id}
+							</span>
+						</div>
+						{seen.length > 0 ? (
+							<div className="flex flex-wrap gap-1">
+								{seen.slice(0, 4).map((m) => (
+									<TagBadge
+										key={`${row.id}-${m.model}`}
+										name={`${m.model} (${m.requests24h})`}
+										color="blue"
+									/>
+								))}
+							</div>
+						) : null}
+					</div>
+				)
+			},
 			sortValue: (row) => row.name,
 		},
 		{
@@ -206,7 +236,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 			id: 'upstream',
 			header: 'Upstream Host',
 			accessor: (row) => (
-				<Code className="max-w-44 truncate" title={row.upstreamHost}>
+				<Code className="max-w-36 truncate" title={row.upstreamHost}>
 					{row.upstreamHost}
 				</Code>
 			),
@@ -233,15 +263,50 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 		},
 		{
 			id: 'protocols',
-			header: 'Protocols',
+			header: 'Protocol Mappings & Policy',
 			sortable: false,
-			accessor: (row) => (
-				<div className="flex max-w-36 flex-wrap gap-1">
-					{row.protocols.map((proto) => (
-						<TagBadge key={proto} name={proto.toUpperCase()} color="slate" />
-					))}
-				</div>
-			),
+			accessor: (row) => {
+				const mappings = row.modelMappings ?? {}
+				const allowed = row.allowedModels ?? []
+				return (
+					<div className="flex flex-col gap-1">
+						<div className="flex flex-col gap-1">
+							{row.protocols.map((proto) => {
+								const target = mappings[proto]
+								return (
+									<div key={proto} className="flex items-center gap-1.5">
+										<TagBadge
+											name={formatProtocolShortLabel(proto)}
+											color={proto === 'websocket' ? 'violet' : 'slate'}
+										/>
+										{target ? (
+											<span className="flex items-center gap-1 text-basalt-xs">
+												<span className="text-basalt-muted-foreground">→</span>
+												<Code className="max-w-36 truncate" title={target}>
+													{target}
+												</Code>
+											</span>
+										) : (
+											<span className="text-basalt-xs text-basalt-muted-foreground">
+												passthrough
+											</span>
+										)}
+									</div>
+								)
+							})}
+						</div>
+						{allowed.length > 0 ? (
+							<span
+								className="text-basalt-xs text-basalt-muted-foreground"
+								title={allowed.join(', ')}
+							>
+								Allowed: {allowed.slice(0, 2).join(', ')}
+								{allowed.length > 2 ? ` +${allowed.length - 2}` : ''}
+							</span>
+						) : null}
+					</div>
+				)
+			},
 		},
 		{
 			id: 'enabled',
@@ -552,6 +617,58 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 									)
 								})}
 							</div>
+						</Field>
+
+						<SectionRule title="Protocol → Model Mappings & Allowlist" />
+
+						<div className="grid gap-basalt-space-md sm:grid-cols-2">
+							{(draft.protocols.length > 0
+								? draft.protocols
+								: (['rest', 'sse'] as GatewayProtocol[])
+							).map((proto) => {
+								const meta = ALL_PROTOCOLS.find((p) => p.id === proto)
+								const placeholder =
+									proto === 'multipart'
+										? 'MAI-Transcribe-2.5'
+										: proto === 'websocket'
+											? 'mai-transcribe-2-streaming'
+											: 'gpt-4o'
+								return (
+									<Field
+										key={proto}
+										label={`${meta?.label ?? proto.toUpperCase()} Target Model`}
+										hint="Blank = pass through caller's model; set to enforce mapping"
+										required={false}
+									>
+										<Input
+											placeholder={placeholder}
+											value={draft.modelMappings[proto] ?? ''}
+											onChange={(e) =>
+												setDraft((d) => ({
+													...d,
+													modelMappings: {
+														...d.modelMappings,
+														[proto]: e.target.value,
+													},
+												}))
+											}
+										/>
+									</Field>
+								)
+							})}
+						</div>
+
+						<Field
+							label="Allowed Models"
+							hint="Optional model allowlist (one per line, supports * wildcard, e.g. MAI-Transcribe-2*). Blank = allow any."
+							required={false}
+						>
+							<Textarea
+								rows={2}
+								placeholder="MAI-Transcribe-2.5&#10;mai-transcribe-2*"
+								value={draft.allowedModelsText}
+								onChange={(e) => setDraft((d) => ({ ...d, allowedModelsText: e.target.value }))}
+							/>
 						</Field>
 
 						<Field

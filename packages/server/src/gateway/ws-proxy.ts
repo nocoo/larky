@@ -1,7 +1,8 @@
+import { isModelAllowed } from '@larky/shared'
 import type { ServerWebSocket, WebSocketHandler } from 'bun'
 import type { AuditLogger } from '../audit.ts'
 import type { LiveTelemetryTracker } from '../telemetry.ts'
-import { extractModelFromText } from './model-inspector.ts'
+import { extractModelFromText, inspectAndRewriteJsonModel } from './model-inspector.ts'
 
 const MAX_PENDING_FRAMES = 1024
 const MAX_SNIFF_TEXT_FRAMES = 12
@@ -12,6 +13,9 @@ export interface WsSessionData {
 	routeId: string
 	requestedModel: string | null
 	responseModel: string | null
+	mappedModel: string | null
+	routeAllowedModels: string[]
+	keyAllowedModels: string[]
 	inTextFramesSniffed: number
 	outTextFramesSniffed: number
 	sourceIp: string
@@ -177,22 +181,72 @@ export function createWebSocketProxyHandler(
 
 		message(ws: ServerWebSocket<WsSessionData>, message: string | Buffer) {
 			const data = ws.data
-			if (
-				typeof message === 'string' &&
-				!data.requestedModel &&
-				data.inTextFramesSniffed < MAX_SNIFF_TEXT_FRAMES
-			) {
-				data.inTextFramesSniffed++
-				const detected = extractModelFromText(message)
-				if (detected) {
-					data.requestedModel = detected
-					telemetry?.updateConnection(data.requestId, { requestedModel: detected })
+			let outboundText: string | null = typeof message === 'string' ? message : null
+
+			if (outboundText !== null) {
+				const needsPolicy = data.routeAllowedModels.length > 0 || data.keyAllowedModels.length > 0
+				const shouldInspect =
+					Boolean(data.mappedModel) ||
+					needsPolicy ||
+					(!data.requestedModel && data.inTextFramesSniffed < MAX_SNIFF_TEXT_FRAMES)
+
+				if (
+					(shouldInspect && outboundText.includes('"session"')) ||
+					(shouldInspect && outboundText.includes('"model"'))
+				) {
+					data.inTextFramesSniffed++
+					const inspected = inspectAndRewriteJsonModel(outboundText, data.mappedModel, 'ws')
+					if (inspected.isModelControlFrame) {
+						if (inspected.originalModel && !data.requestedModel) {
+							data.requestedModel = inspected.originalModel
+						}
+						const effectiveModel =
+							data.mappedModel ?? inspected.originalModel ?? data.requestedModel
+						if (
+							!isModelAllowed(effectiveModel, data.routeAllowedModels) ||
+							!isModelAllowed(effectiveModel, data.keyAllowedModels)
+						) {
+							recordSessionAudit(audit, telemetry, data, 403, 'model_not_allowed')
+							if (
+								data.upstreamSocket &&
+								(data.upstreamSocket.readyState === WebSocket.CONNECTING ||
+									data.upstreamSocket.readyState === WebSocket.OPEN)
+							) {
+								data.upstreamSocket.close(1000, 'Model not allowed')
+							}
+							if (ws.readyState === 1) {
+								ws.close(1008, 'Model not allowed')
+							}
+							return
+						}
+
+						if (data.mappedModel) {
+							outboundText = inspected.text
+							if (!data.responseModel) {
+								data.responseModel = data.mappedModel
+							}
+						}
+						telemetry?.updateConnection(data.requestId, {
+							requestedModel: data.requestedModel,
+							responseModel: data.responseModel,
+						})
+					}
+				} else if (!data.requestedModel && data.inTextFramesSniffed < MAX_SNIFF_TEXT_FRAMES) {
+					data.inTextFramesSniffed++
+					const detected = extractModelFromText(outboundText)
+					if (detected) {
+						data.requestedModel = detected
+						telemetry?.updateConnection(data.requestId, { requestedModel: detected })
+					}
 				}
 			}
+
 			const frame: string | Uint8Array =
-				typeof message === 'string' ? message : new Uint8Array(message)
+				outboundText !== null ? outboundText : new Uint8Array(message as Buffer)
 			const bytesIn =
-				typeof message === 'string' ? Buffer.byteLength(message, 'utf8') : message.byteLength
+				outboundText !== null
+					? Buffer.byteLength(outboundText, 'utf8')
+					: (message as Buffer).byteLength
 			telemetry?.recordTraffic(data.requestId, { framesIn: 1, bytesIn })
 
 			if (data.upstreamSocket && data.upstreamSocket.readyState === WebSocket.OPEN) {

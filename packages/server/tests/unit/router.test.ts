@@ -13,6 +13,8 @@ function makeRoute(overrides: Partial<GatewayRoute>): GatewayRoute {
 		auth: { kind: 'entra_mi', scope: 'https://ai.azure.com/.default' },
 		allowedPathPrefixes: [],
 		protocols: ['rest', 'websocket'],
+		modelMappings: {},
+		allowedModels: [],
 		enabled: true,
 		description: '',
 		createdAt: '2026-01-01T00:00:00.000Z',

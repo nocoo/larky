@@ -4,7 +4,10 @@ import {
 	extractModelFromRequestMeta,
 	extractModelFromResponseHeaders,
 	extractModelFromText,
+	inspectAndRewriteJsonModel,
+	inspectAndRewriteMultipartModel,
 	normalizeModelName,
+	rewriteQueryModel,
 	tapRequestBodyForModel,
 } from '../../src/gateway/model-inspector.ts'
 
@@ -119,5 +122,187 @@ describe('model-inspector', () => {
 		})
 		binSniffer(enc.encode('{"model":"should-not-scan"}'))
 		expect(binDetected).toBeNull()
+	})
+
+	test('sniffs definition model even inside a single large chunk with huge phraseList', () => {
+		const enc = new TextEncoder()
+		const audio = new Uint8Array(16 * 1024).fill(0x55)
+		const phrases = Array.from({ length: 400 }, (_, i) => `"word_${i}"`).join(',')
+		const defPart = enc.encode(
+			`\r\n--b\r\nContent-Disposition: form-data; name="definition"\r\n\r\n{"enhancedMode":{"enabled":true,"model":"MAI-Transcribe-2.5"},"phraseList":{"phrases":[${phrases}]}}\r\n--b--\r\n`,
+		)
+		const combined = new Uint8Array(audio.byteLength + defPart.byteLength)
+		combined.set(audio, 0)
+		combined.set(defPart, audio.byteLength)
+
+		const detected: string[] = []
+		const sniffer = createChunkModelSniffer('multipart/form-data; boundary=b', (m) => {
+			detected.push(m)
+		})
+		sniffer(combined)
+		expect(detected).toEqual(['MAI-Transcribe-2.5'])
+	})
+
+	test('inspects and rewrites JSON REST, WS session.update, multipart definition, and query models', () => {
+		// JSON REST rewrite
+		const rest = inspectAndRewriteJsonModel(
+			JSON.stringify({ model: 'default', stream: true, messages: [] }),
+			'gpt-4o-mini',
+			'json',
+		)
+		expect(rest.originalModel).toBe('default')
+		expect(rest.effectiveModel).toBe('gpt-4o-mini')
+		expect(rest.isStreamRequest).toBe(true)
+		expect(rest.rewritten).toBe(true)
+		expect(JSON.parse(rest.text).model).toBe('gpt-4o-mini')
+
+		// WS session.update rewrite (omitted model -> admin-mapped model)
+		const wsOmitted = inspectAndRewriteJsonModel(
+			JSON.stringify({
+				type: 'session.update',
+				session: {
+					type: 'transcription',
+					audio: { input: { format: { type: 'audio/pcm', rate: 16000 } } },
+				},
+			}),
+			'mai-transcribe-2.5-streaming',
+			'ws',
+		)
+		expect(wsOmitted.isModelControlFrame).toBe(true)
+		expect(wsOmitted.originalModel).toBeNull()
+		expect(wsOmitted.effectiveModel).toBe('mai-transcribe-2.5-streaming')
+		expect(wsOmitted.rewritten).toBe(true)
+		expect(JSON.parse(wsOmitted.text).session.audio.input.transcription.model).toBe(
+			'mai-transcribe-2.5-streaming',
+		)
+
+		// WS session.update rewrite (existing model -> remapped model)
+		const wsRemap = inspectAndRewriteJsonModel(
+			JSON.stringify({
+				type: 'session.update',
+				session: {
+					audio: {
+						input: { transcription: { model: 'mai-transcribe-2-streaming', language: 'en' } },
+					},
+				},
+			}),
+			'mai-transcribe-3-streaming',
+			'ws',
+		)
+		expect(wsRemap.originalModel).toBe('mai-transcribe-2-streaming')
+		expect(JSON.parse(wsRemap.text).session.audio.input.transcription).toEqual({
+			model: 'mai-transcribe-3-streaming',
+			language: 'en',
+		})
+
+		// Multipart definition rewrite preserving binary WAV and phraseList
+		const enc = new TextEncoder()
+		const audioBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x00, 0xff, 0xfe, 0x01])
+		const mpHeader = enc.encode(
+			'--bnd123\r\nContent-Disposition: form-data; name="audio"; filename="a.wav"\r\nContent-Type: audio/wav\r\n\r\n',
+		)
+		const mpDef = enc.encode(
+			'\r\n--bnd123\r\nContent-Disposition: form-data; name="definition"\r\n\r\n{"diarization":{"enabled":true},"enhancedMode":{"enabled":true,"model":"MAI-Transcribe-2.5"}}\r\n--bnd123--\r\n',
+		)
+		const mpBody = Buffer.concat([mpHeader, audioBytes, mpDef])
+		const mpRes = inspectAndRewriteMultipartModel(
+			mpBody,
+			'multipart/form-data; boundary=bnd123',
+			'MAI-Transcribe-3',
+		)
+		expect(mpRes.originalModel).toBe('MAI-Transcribe-2.5')
+		expect(mpRes.effectiveModel).toBe('MAI-Transcribe-3')
+		expect(mpRes.rewritten).toBe(true)
+		const mpStr = Buffer.from(mpRes.bytes).toString('utf8')
+		expect(mpStr).toContain('"model":"MAI-Transcribe-3"')
+		expect(mpStr).toContain('"diarization":{"enabled":true}')
+		// Verify binary bytes preserved intact
+		expect(Buffer.from(mpRes.bytes).includes(Buffer.from(audioBytes))).toBe(true)
+
+		// Multipart with audio-only injects definition automatically
+		const mpOnly = Buffer.concat([mpHeader, audioBytes, enc.encode('\r\n--bnd123--\r\n')])
+		const mpInjected = inspectAndRewriteMultipartModel(
+			mpOnly,
+			'multipart/form-data; boundary=bnd123',
+			'MAI-Transcribe-2.5',
+		)
+		expect(mpInjected.originalModel).toBeNull()
+		expect(mpInjected.rewritten).toBe(true)
+		expect(Buffer.from(mpInjected.bytes).toString('utf8')).toContain(
+			'{"enhancedMode":{"enabled":true,"model":"MAI-Transcribe-2.5"}}',
+		)
+
+		// Query model rewrite & no-op paths
+		const q = rewriteQueryModel('?intent=transcription&model=old-m', 'new-m')
+		expect(q.rewritten).toBe(true)
+		expect(q.originalModel).toBe('old-m')
+		expect(q.search).toBe('?intent=transcription&model=new-m')
+		expect(rewriteQueryModel('?intent=transcription&model=same', 'same').rewritten).toBe(false)
+		expect(rewriteQueryModel('', 'new-m').rewritten).toBe(false)
+
+		// Inspect-only (targetModel = null) & non-JSON / non-object edge cases
+		expect(
+			inspectAndRewriteJsonModel('not-json {"model":"fallback-m"}', null, 'json').originalModel,
+		).toBe('fallback-m')
+		expect(inspectAndRewriteJsonModel('[1,2,3]', 'target-m', 'json').rewritten).toBe(false)
+		expect(
+			inspectAndRewriteJsonModel(JSON.stringify({ model: 'gpt-4o', stream: false }), null, 'json')
+				.effectiveModel,
+		).toBe('gpt-4o')
+		expect(
+			inspectAndRewriteJsonModel(
+				JSON.stringify({ enhancedMode: { enabled: true, model: 'MAI-Transcribe-2.5' } }),
+				null,
+				'definition',
+			).effectiveModel,
+		).toBe('MAI-Transcribe-2.5')
+		expect(
+			inspectAndRewriteJsonModel(
+				JSON.stringify({
+					type: 'session.update',
+					session: { model: 'realtime-v1' },
+				}),
+				'realtime-v2',
+				'ws',
+			).rewritten,
+		).toBe(true)
+		expect(
+			inspectAndRewriteJsonModel(
+				JSON.stringify({
+					type: 'session.update',
+					session: { model: 'realtime-v1' },
+				}),
+				null,
+				'ws',
+			).rewritten,
+		).toBe(false)
+		expect(
+			inspectAndRewriteJsonModel(JSON.stringify({ type: 'input_audio_buffer.commit' }), 'm2', 'ws')
+				.isModelControlFrame,
+		).toBe(false)
+
+		// Multipart name="model" field rewrite + missing boundary edge case
+		const mpModelField = Buffer.from(
+			'--b9\r\nContent-Disposition: form-data; name="model"\r\n\r\nwhisper-1\r\n--b9--\r\n',
+			'utf8',
+		)
+		const mpFieldRes = inspectAndRewriteMultipartModel(
+			mpModelField,
+			'multipart/form-data; boundary=b9',
+			'whisper-2',
+		)
+		expect(mpFieldRes.originalModel).toBe('whisper-1')
+		expect(mpFieldRes.rewritten).toBe(true)
+		expect(Buffer.from(mpFieldRes.bytes).toString('utf8')).toContain('whisper-2')
+		expect(
+			inspectAndRewriteMultipartModel(mpModelField, 'multipart/form-data', 'whisper-2').rewritten,
+		).toBe(false)
+		expect(
+			inspectAndRewriteMultipartModel(
+				Buffer.from('--b9--'),
+				'multipart/form-data; boundary=b9',
+				'whisper-2',
+			).rewritten,
+		).toBe(false)
 	})
 })

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
+import { isModelAllowed } from '@larky/shared'
 import type { Server } from 'bun'
 import rootPkg from '../../../package.json'
 import { handleAdminRequest } from './admin/api.ts'
@@ -18,8 +19,12 @@ import { SqliteStore } from './db/store.ts'
 import { SlidingWindowRateLimiter, authorizeGatewayRequest } from './gateway/auth-guard.ts'
 import { MissingUpstreamSecretError, resolveUpstreamCredential } from './gateway/credentials.ts'
 import { extractClientIp, extractInboundApiKey } from './gateway/headers.ts'
-import { proxyHttpRequest } from './gateway/http-proxy.ts'
-import { extractModelFromRequestMeta } from './gateway/model-inspector.ts'
+import {
+	ModelPolicyError,
+	PayloadInspectionLimitError,
+	proxyHttpRequest,
+} from './gateway/http-proxy.ts'
+import { extractModelFromRequestMeta, rewriteQueryModel } from './gateway/model-inspector.ts'
 import { buildUpstreamUrl } from './gateway/router.ts'
 import { ManagedIdentityTokenCache, type TokenFetcher } from './gateway/token-cache.ts'
 import { type WsSessionData, createWebSocketProxyHandler } from './gateway/ws-proxy.ts'
@@ -346,10 +351,62 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 
 			// 4a. Bidirectional WebSocket upgrade
 			if (wsRequested) {
-				const upstreamUrl = buildUpstreamUrl(authz.route, authz.forwardedPath, url.search, {
-					isWebSocket: true,
-					allowInsecureLoopback: allowLoopbackUpstream,
-				})
+				const mappedWsModel = authz.route.modelMappings.websocket ?? null
+				const routeAllowedModels = authz.route.allowedModels ?? []
+				const keyAllowedModels = authz.key.allowedModels ?? []
+				const queryRewrite = rewriteQueryModel(url.search, mappedWsModel)
+				if (queryRewrite.originalModel && !requestedModel) {
+					requestedModel = queryRewrite.originalModel
+				}
+
+				const knownEffectiveModel = mappedWsModel ?? requestedModel
+				if (
+					knownEffectiveModel &&
+					(!isModelAllowed(knownEffectiveModel, routeAllowedModels) ||
+						!isModelAllowed(knownEffectiveModel, keyAllowedModels))
+				) {
+					const totalMs = Math.round(performance.now() - reqStart)
+					audit.log({
+						requestId,
+						owner: authz.key.owner,
+						routeId: authz.route.id,
+						requestedModel,
+						responseModel: mappedWsModel,
+						method: req.method,
+						path: url.pathname,
+						sourceIp,
+						statusCode: 403,
+						upstreamLatencyMs: 0,
+						totalMs,
+						isWebSocket: true,
+						errorCode: 'model_not_allowed',
+					})
+					telemetry.recordImmediateEvent({
+						kind: 'websocket',
+						owner: authz.key.owner,
+						routeId: authz.route.id,
+						requestedModel,
+						responseModel: mappedWsModel,
+						statusCode: 403,
+						upstreamLatencyMs: 0,
+						totalMs,
+					})
+					return jsonError(
+						403,
+						'model_not_allowed',
+						`Model "${knownEffectiveModel}" is not allowed for this route or API key`,
+					)
+				}
+
+				const upstreamUrl = buildUpstreamUrl(
+					authz.route,
+					authz.forwardedPath,
+					queryRewrite.search,
+					{
+						isWebSocket: true,
+						allowInsecureLoopback: allowLoopbackUpstream,
+					},
+				)
 				const rawProtocols = req.headers.get('sec-websocket-protocol')
 				const protocols = rawProtocols
 					? rawProtocols
@@ -367,7 +424,10 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 						owner: authz.key.owner,
 						routeId: authz.route.id,
 						requestedModel,
-						responseModel: null,
+						responseModel: mappedWsModel,
+						mappedModel: mappedWsModel,
+						routeAllowedModels,
+						keyAllowedModels,
 						inTextFramesSniffed: 0,
 						outTextFramesSniffed: 0,
 						sourceIp,
@@ -387,7 +447,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 				return jsonError(400, 'ws_upgrade_failed', 'Failed to upgrade WebSocket connection')
 			}
 
-			// 4b. Zero-buffering HTTP / SSE / Multipart pass-through
+			// 4b. Zero-buffering HTTP / SSE / Multipart pass-through (with optional protocol model mapping & allowlist)
 			const initialKind = classifyInboundHttpKind(req.headers)
 			const rawContentLength = Number(req.headers.get('content-length') ?? 0)
 			const inboundBytes =
@@ -409,12 +469,15 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 				const {
 					response,
 					upstreamLatencyMs,
+					requestedModel: resolvedRequestedModel,
 					responseModel: headerModel,
 				} = await proxyHttpRequest(req, {
 					route: authz.route,
 					forwardedPath: authz.forwardedPath,
 					search: url.search,
 					credential,
+					requestedModel,
+					keyAllowedModels: authz.key.allowedModels,
 					allowInsecureLoopback: allowLoopbackUpstream,
 					onRequestedModel(model) {
 						if (!requestedModel) {
@@ -425,6 +488,9 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					},
 				})
 
+				if (resolvedRequestedModel && !requestedModel) {
+					requestedModel = resolvedRequestedModel
+				}
 				let responseModel = headerModel
 				const finalKind = classifyResponseHttpKind(initialKind, response.headers)
 				telemetry.updateConnection(requestId, {
@@ -453,7 +519,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 
 				return wrapResponseStreamForTelemetry(response, {
 					onResponseModel(model) {
-						if (!responseModel) {
+						if (!responseModel || responseModel !== model) {
 							responseModel = model
 							telemetry.updateConnection(requestId, { responseModel: model })
 							store.updateAuditLogModels(requestId, { requestedModel, responseModel: model })
@@ -472,8 +538,57 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 						})
 					},
 				})
-			} catch {
+			} catch (err) {
 				const totalMs = Math.round(performance.now() - reqStart)
+				if (err instanceof ModelPolicyError) {
+					const deniedRequested = err.requestedModel ?? requestedModel
+					telemetry.closeConnection(requestId, {
+						statusCode: err.status,
+						upstreamLatencyMs: 0,
+						totalMs,
+						requestedModel: deniedRequested,
+						responseModel: err.effectiveModel,
+					})
+					audit.log({
+						requestId,
+						owner: authz.key.owner,
+						routeId: authz.route.id,
+						requestedModel: deniedRequested,
+						responseModel: err.effectiveModel,
+						method: req.method,
+						path: url.pathname,
+						sourceIp,
+						statusCode: err.status,
+						upstreamLatencyMs: 0,
+						totalMs,
+						isWebSocket: false,
+						errorCode: err.errorCode,
+					})
+					return jsonError(err.status, err.errorCode, err.message)
+				}
+				if (err instanceof PayloadInspectionLimitError) {
+					telemetry.closeConnection(requestId, {
+						statusCode: err.status,
+						upstreamLatencyMs: 0,
+						totalMs,
+						requestedModel,
+					})
+					audit.log({
+						requestId,
+						owner: authz.key.owner,
+						routeId: authz.route.id,
+						requestedModel,
+						method: req.method,
+						path: url.pathname,
+						sourceIp,
+						statusCode: err.status,
+						upstreamLatencyMs: 0,
+						totalMs,
+						isWebSocket: false,
+						errorCode: err.errorCode,
+					})
+					return jsonError(err.status, err.errorCode, err.message)
+				}
 				telemetry.closeConnection(requestId, {
 					statusCode: 502,
 					upstreamLatencyMs: 0,

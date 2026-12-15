@@ -1,10 +1,24 @@
-import type { AdminOverviewResponse } from '@larky/shared'
+import type { AdminOverviewResponse, ObservedModelStat } from '@larky/shared'
 
 export interface OverviewMetricCard {
 	id: string
 	title: string
 	value: string
 	subtitle: string
+}
+
+export interface ObservedModelRow extends ObservedModelStat {
+	sharePct: number
+	errorRatePct: string
+}
+
+export function buildObservedModelRows(models: readonly ObservedModelStat[]): ObservedModelRow[] {
+	const total = models.reduce((sum, item) => sum + item.requests24h, 0)
+	return models.map((item) => ({
+		...item,
+		sharePct: total > 0 ? Math.round((item.requests24h / total) * 1000) / 10 : 0,
+		errorRatePct: computeErrorRatePct(item.requests24h, item.errors24h),
+	}))
 }
 
 export function formatUptime(seconds: number): string {

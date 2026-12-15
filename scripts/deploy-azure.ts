@@ -647,15 +647,20 @@ function deploy(cfg: DeployConfig): void {
 	const defaultSeedRoutes = JSON.stringify([
 		{
 			id: 'mai',
-			name: 'Azure AI Foundry MAI Transcribe (2 & 2.5)',
-			modelName: 'MAI-Transcribe-2.5 / MAI-Transcribe-2',
+			name: 'Azure AI Foundry · MAI Transcribe',
+			modelName: '',
 			prefix: '/mai',
 			upstreamHost: cfg.foundryHost,
 			stripPrefix: true,
 			auth: { kind: 'entra_mi', scope: 'https://ai.azure.com/.default' },
 			allowedPathPrefixes: ['/speechtotext', '/mai/v1/realtime'],
 			protocols: ['multipart', 'websocket'],
-			description: 'Batch MAI-Transcribe-2 / 2.5 and Realtime Streaming via Managed Identity',
+			modelMappings: {
+				multipart: 'MAI-Transcribe-2.5',
+				websocket: 'mai-transcribe-2-streaming',
+			},
+			allowedModels: [],
+			description: 'Unified MAI Transcribe gateway with Admin-managed protocol-to-model mapping',
 		},
 	])
 

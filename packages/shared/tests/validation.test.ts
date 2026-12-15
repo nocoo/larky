@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import {
+	isModelAllowed,
+	matchesModelPattern,
 	normalizeRoutePrefix,
+	validateAllowedModels,
 	validateIpRuleInput,
+	validateModelMappings,
 	validateProxyKeyInput,
 	validateRouteInput,
 	validateUpstreamHost,
@@ -150,5 +154,46 @@ describe('proxy key and IP rule validation', () => {
 
 		expect(validateIpRuleInput({ cidr: 'not-a-cidr', label: 'Bad' }).ok).toBe(false)
 		expect(validateIpRuleInput({ cidr: '10.0.0.0/8', label: '   ' }).ok).toBe(false)
+	})
+
+	test('validates protocol model mappings and wildcard model allowlists', () => {
+		expect(matchesModelPattern('MAI-Transcribe-2.5', 'mai-transcribe-2.5')).toBe(true)
+		expect(matchesModelPattern('MAI-Transcribe-2.5', 'MAI-Transcribe-2*')).toBe(true)
+		expect(matchesModelPattern('MAI-Transcribe-3.0', 'MAI-Transcribe-2*')).toBe(false)
+		expect(matchesModelPattern('mai-transcribe-2-streaming', '*-streaming')).toBe(true)
+		expect(matchesModelPattern('mai-transcribe-2-streaming', 'mai-*-2-*')).toBe(true)
+		expect(matchesModelPattern('mai-transcribe-3-batch', 'mai-*-2-*')).toBe(false)
+
+		expect(isModelAllowed(null, [])).toBe(true)
+		expect(isModelAllowed(null, ['MAI-Transcribe-2.5'])).toBe(false)
+		expect(isModelAllowed('MAI-Transcribe-2.5', ['MAI-Transcribe-2*'])).toBe(true)
+		expect(isModelAllowed('MAI-Transcribe-3', ['MAI-Transcribe-2*'])).toBe(false)
+
+		const validMappings = validateModelMappings({
+			multipart: ' MAI-Transcribe-2.5 ',
+			websocket: 'mai-transcribe-2-streaming',
+			rest: '   ',
+		})
+		expect(validMappings.ok).toBe(true)
+		if (validMappings.ok) {
+			expect(validMappings.value).toEqual({
+				multipart: 'MAI-Transcribe-2.5',
+				websocket: 'mai-transcribe-2-streaming',
+			})
+		}
+
+		expect(validateModelMappings({ multipart: 'bad model name!' }).ok).toBe(false)
+
+		const validAllowed = validateAllowedModels([
+			'MAI-Transcribe-2.5',
+			'mai-transcribe-2.5',
+			'MAI-Transcribe-2*',
+			'  ',
+		])
+		expect(validAllowed.ok).toBe(true)
+		if (validAllowed.ok) {
+			expect(validAllowed.value).toEqual(['MAI-Transcribe-2.5', 'MAI-Transcribe-2*'])
+		}
+		expect(validateAllowedModels(['bad model!']).ok).toBe(false)
 	})
 })

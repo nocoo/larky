@@ -15,7 +15,11 @@ import { Activity, AlertTriangle, Cpu, KeyRound, RefreshCw, ShieldCheck } from '
 import { CallerBadge } from '../components/CallerIdentity.tsx'
 import { formatResolvedModel } from '../viewmodels/live.state.ts'
 import type { AdminRoute } from '../viewmodels/navigation.state.ts'
-import { buildOverviewMetrics, formatUptime } from '../viewmodels/overview.state.ts'
+import {
+	buildObservedModelRows,
+	buildOverviewMetrics,
+	formatUptime,
+} from '../viewmodels/overview.state.ts'
 
 const METRIC_ICONS = {
 	models: Cpu,
@@ -52,6 +56,7 @@ export function OverviewView({
 	onNavigate: (route: AdminRoute) => void
 }) {
 	const metrics = overview ? buildOverviewMetrics(overview) : []
+	const observedModels = overview ? buildObservedModelRows(overview.observedModels ?? []) : []
 	const secretEntries = overview ? Object.entries(overview.envSecretStatus) : []
 	const missingEnvSecrets = secretEntries.filter(([, present]) => !present).map(([name]) => name)
 
@@ -110,7 +115,7 @@ export function OverviewView({
 						name={row.isWebSocket ? 'WS' : row.method}
 						color={row.isWebSocket ? 'violet' : 'slate'}
 					/>
-					<Code className="max-w-52 truncate" title={row.path}>
+					<Code className="max-w-36 truncate" title={row.path}>
 						{row.path}
 					</Code>
 				</span>
@@ -286,6 +291,80 @@ export function OverviewView({
 						</LayerCard.Body>
 					</LayerCard>
 				</div>
+			) : null}
+
+			{overview ? (
+				<>
+					<SectionRule
+						title="Requested & Executed Models (24h)"
+						actions={
+							<Button variant="ghost" size="sm" onClick={() => onNavigate('models')}>
+								Manage mappings
+							</Button>
+						}
+					/>
+					<LayerCard>
+						<LayerCard.Header
+							divided
+							className="flex items-center justify-between gap-basalt-space-md"
+						>
+							<div className="flex items-center gap-basalt-space-sm">
+								<LayerCard.Title>Model Breakdown</LayerCard.Title>
+								<Badge>{observedModels.length}</Badge>
+							</div>
+							<span className="text-basalt-xs text-basalt-muted-foreground">
+								Resolved from mapped &amp; upstream model telemetry
+							</span>
+						</LayerCard.Header>
+						<LayerCard.Body>
+							{observedModels.length === 0 ? (
+								<Empty
+									size="sm"
+									title="No model activity in the last 24h"
+									description="Actual models (e.g. MAI-Transcribe-2.5, mai-transcribe-2-streaming) appear here as traffic flows."
+								/>
+							) : (
+								<div className="grid gap-basalt-space-md md:grid-cols-2">
+									{observedModels.map((item) => (
+										<div
+											key={`${item.routeId ?? 'unknown'}-${item.model}`}
+											className="flex flex-col gap-basalt-space-xs rounded-basalt-md border border-basalt-border p-basalt-space-sm"
+										>
+											<div className="flex items-center justify-between gap-basalt-space-sm">
+												<div className="flex min-w-0 items-center gap-1.5">
+													<TagBadge name={item.model} color="blue" />
+													{item.routeId ? <Code>{item.routeId}</Code> : null}
+												</div>
+												<span className="shrink-0 text-basalt-sm font-medium text-basalt-foreground tabular-nums">
+													{item.requests24h} req ({item.sharePct}%)
+												</span>
+											</div>
+											<div className="h-1.5 w-full overflow-hidden rounded-full bg-basalt-muted">
+												<div
+													className="h-full rounded-full bg-basalt-primary transition-all"
+													style={{ width: `${Math.max(4, Math.min(100, item.sharePct))}%` }}
+												/>
+											</div>
+											<div className="flex flex-wrap items-center justify-between gap-basalt-space-xs text-basalt-xs text-basalt-muted-foreground tabular-nums">
+												<div className="flex items-center gap-1.5">
+													{item.wsRequests24h > 0 ? (
+														<TagBadge name={`WS ${item.wsRequests24h}`} color="violet" />
+													) : null}
+													{item.httpRequests24h > 0 ? (
+														<TagBadge name={`HTTP ${item.httpRequests24h}`} color="slate" />
+													) : null}
+												</div>
+												<span>
+													{item.avgLatencyMs}ms avg · {item.errorRatePct} err
+												</span>
+											</div>
+										</div>
+									))}
+								</div>
+							)}
+						</LayerCard.Body>
+					</LayerCard>
+				</>
 			) : null}
 
 			<SectionRule

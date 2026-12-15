@@ -4,6 +4,7 @@ import type {
 	GatewayRouteInput,
 	IpRuleInput,
 	IpRuleMode,
+	ProtocolModelMappings,
 	ProxyKeyCreateInput,
 	UpstreamAuthProfile,
 } from './types.ts'
@@ -14,8 +15,88 @@ const RESERVED_PREFIXES = ['/admin', '/api/admin', '/api/live', '/auth', '/healt
 const ENV_NAME_RE = /^[A-Z_][A-Z0-9_]*$/i
 const SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/
 const HOST_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i
+const MODEL_NAME_RE = /^[A-Za-z0-9._:@/-]{1,120}$/
+const MODEL_PATTERN_RE = /^[A-Za-z0-9._:@/*-]{1,120}$/
 const VALID_PROTOCOLS = new Set<GatewayProtocol>(['rest', 'sse', 'multipart', 'websocket'])
 const VALID_HEADER_MODES = new Set(['api-key', 'authorization_bearer', 'x-goog-api-key'])
+
+export function matchesModelPattern(model: string, pattern: string): boolean {
+	const m = model.trim().toLowerCase()
+	const p = pattern.trim().toLowerCase()
+	if (!m || !p) return false
+	if (p === '*') return true
+	if (!p.includes('*')) return m === p
+
+	const parts = p.split('*')
+	let pos = 0
+	for (let i = 0; i < parts.length; i++) {
+		const part = parts[i] ?? ''
+		if (!part) continue
+		if (i === 0) {
+			if (!m.startsWith(part)) return false
+			pos = part.length
+		} else if (i === parts.length - 1) {
+			if (!m.endsWith(part) || m.length - part.length < pos) return false
+			pos = m.length
+		} else {
+			const idx = m.indexOf(part, pos)
+			if (idx === -1) return false
+			pos = idx + part.length
+		}
+	}
+	return true
+}
+
+export function isModelAllowed(
+	model: string | null | undefined,
+	allowedModels: readonly string[] | undefined,
+): boolean {
+	if (!allowedModels || allowedModels.length === 0) return true
+	const cleaned = model?.trim() ?? ''
+	if (!cleaned) return false
+	return allowedModels.some((pattern) => matchesModelPattern(cleaned, pattern))
+}
+
+export function validateModelMappings(
+	raw: ProtocolModelMappings | undefined,
+): ValidationResult<ProtocolModelMappings> {
+	const normalized: ProtocolModelMappings = {}
+	if (!raw) return { ok: true, value: normalized }
+	for (const [key, rawValue] of Object.entries(raw)) {
+		if (!VALID_PROTOCOLS.has(key as GatewayProtocol)) {
+			return { ok: false, error: `Unsupported protocol in modelMappings: "${key}"` }
+		}
+		if (rawValue === undefined || rawValue === null) continue
+		const trimmed = String(rawValue).trim()
+		if (!trimmed) continue
+		if (!MODEL_NAME_RE.test(trimmed)) {
+			return { ok: false, error: `Invalid target model name for ${key}: "${rawValue}"` }
+		}
+		normalized[key as GatewayProtocol] = trimmed
+	}
+	return { ok: true, value: normalized }
+}
+
+export function validateAllowedModels(
+	raw: readonly string[] | undefined,
+): ValidationResult<string[]> {
+	if (!raw || raw.length === 0) return { ok: true, value: [] }
+	const out: string[] = []
+	const seen = new Set<string>()
+	for (const item of raw) {
+		const trimmed = item.trim()
+		if (!trimmed) continue
+		if (!MODEL_PATTERN_RE.test(trimmed)) {
+			return { ok: false, error: `Invalid model allowlist pattern: "${item}"` }
+		}
+		const lower = trimmed.toLowerCase()
+		if (!seen.has(lower)) {
+			seen.add(lower)
+			out.push(trimmed)
+		}
+	}
+	return { ok: true, value: out }
+}
 
 export function normalizeRoutePrefix(raw: string): string | null {
 	const trimmed = raw.trim()
@@ -146,6 +227,8 @@ export interface NormalizedRouteInput {
 	auth: UpstreamAuthProfile
 	allowedPathPrefixes: string[]
 	protocols: GatewayProtocol[]
+	modelMappings: ProtocolModelMappings
+	allowedModels: string[]
 	enabled: boolean
 	description: string
 }
@@ -193,6 +276,12 @@ export function validateRouteInput(
 		}
 	}
 
+	const mappingsRes = validateModelMappings(input.modelMappings)
+	if (!mappingsRes.ok) return mappingsRes
+
+	const allowedModelsRes = validateAllowedModels(input.allowedModels)
+	if (!allowedModelsRes.ok) return allowedModelsRes
+
 	return {
 		ok: true,
 		value: {
@@ -205,6 +294,8 @@ export function validateRouteInput(
 			auth: authRes.value,
 			allowedPathPrefixes,
 			protocols,
+			modelMappings: mappingsRes.value,
+			allowedModels: allowedModelsRes.value,
 			enabled: input.enabled ?? true,
 			description: input.description?.trim() ?? '',
 		},
@@ -215,6 +306,7 @@ export interface NormalizedProxyKeyInput {
 	name: string
 	owner: string
 	allowedRoutes: string[]
+	allowedModels: string[]
 	allowedCidrs: string[]
 	rpmLimit: number | null
 	enabled: boolean
@@ -234,6 +326,9 @@ export function validateProxyKeyInput(
 	if (allowedRoutes.length === 0) {
 		return { ok: false, error: 'At least one allowed route (or "*") is required' }
 	}
+
+	const allowedModelsRes = validateAllowedModels(input.allowedModels)
+	if (!allowedModelsRes.ok) return allowedModelsRes
 
 	const allowedCidrs: string[] = []
 	for (const rawCidr of input.allowedCidrs ?? []) {
@@ -265,6 +360,7 @@ export function validateProxyKeyInput(
 			name,
 			owner,
 			allowedRoutes,
+			allowedModels: allowedModelsRes.value,
 			allowedCidrs,
 			rpmLimit,
 			enabled: input.enabled ?? true,

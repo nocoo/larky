@@ -20,6 +20,7 @@ const KEYS: ProxyKeyRecord[] = [
 		keyPrefix: 'lky_abc12345...',
 		keyHash: 'h1',
 		allowedRoutes: ['mai', 'openai'],
+		allowedModels: ['MAI-Transcribe-2*'],
 		allowedCidrs: ['127.0.0.1/32'],
 		rpmLimit: 120,
 		enabled: true,
@@ -35,6 +36,7 @@ const KEYS: ProxyKeyRecord[] = [
 		keyPrefix: 'lky_exp12345...',
 		keyHash: 'h2',
 		allowedRoutes: ['*'],
+		allowedModels: [],
 		allowedCidrs: [],
 		rpmLimit: null,
 		enabled: true,
@@ -50,6 +52,7 @@ const KEYS: ProxyKeyRecord[] = [
 		keyPrefix: 'lky_dis12345...',
 		keyHash: 'h3',
 		allowedRoutes: ['models'],
+		allowedModels: [],
 		allowedCidrs: [],
 		rpmLimit: null,
 		enabled: false,
@@ -76,12 +79,14 @@ describe('keys ViewModel', () => {
 		const draft = keyToDraft(KEYS[0] as ProxyKeyRecord)
 		expect(draft.rpmLimitText).toBe('120')
 		expect(draft.allowedCidrsText).toBe('127.0.0.1/32')
+		expect(draft.allowedModelsText).toBe('MAI-Transcribe-2*')
 
 		const res = buildKeyInputFromDraft(draft)
 		expect(res.ok).toBe(true)
 		if (res.ok) {
 			expect(res.value.rpmLimit).toBe(120)
 			expect(res.value.allowedRoutes).toEqual(['mai', 'openai'])
+			expect(res.value.allowedModels).toEqual(['MAI-Transcribe-2*'])
 		}
 
 		const invalidRpm = buildKeyInputFromDraft({

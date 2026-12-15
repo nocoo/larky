@@ -147,6 +147,8 @@ describe('SqliteStore', () => {
 				requestId: `req-${i}`,
 				owner: i % 2 === 0 ? 'speedo-dev' : 'roso-prod',
 				routeId: 'mai',
+				requestedModel: i === 3 ? 'mai-transcribe-2-streaming' : 'MAI-Transcribe-2.5',
+				responseModel: i === 3 ? 'mai-transcribe-2-streaming' : 'MAI-Transcribe-2.5',
 				method: 'POST',
 				path: '/mai/speechtotext',
 				sourceIp: '127.0.0.1',
@@ -171,6 +173,15 @@ describe('SqliteStore', () => {
 		expect(stats.errors24h).toBe(1)
 		expect(stats.wsSessions24h).toBe(1)
 		expect(stats.avgLatencyMs).toBeGreaterThan(0)
+
+		const observed = store.get24hObservedModels()
+		expect(observed).toHaveLength(2)
+		expect(observed[0]?.model).toBe('MAI-Transcribe-2.5')
+		expect(observed[0]?.requests24h).toBe(2)
+		expect(observed[0]?.errors24h).toBe(1)
+		expect(observed[0]?.httpRequests24h).toBe(2)
+		expect(observed[1]?.model).toBe('mai-transcribe-2-streaming')
+		expect(observed[1]?.wsRequests24h).toBe(1)
 	})
 
 	test('seeds initial config from env only when tables are empty', () => {

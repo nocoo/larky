@@ -213,17 +213,28 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 		},
 		{
 			id: 'routes',
-			header: 'Allowed Routes',
+			header: 'Routes & Models',
 			sortable: false,
 			accessor: (row) => (
-				<div className="flex flex-wrap gap-1">
-					{row.allowedRoutes.map((routeId) => (
-						<TagBadge
-							key={routeId}
-							name={routeId === '*' ? 'All Routes' : routeId}
-							color={routeId === '*' ? 'blue' : 'slate'}
-						/>
-					))}
+				<div className="flex flex-col gap-1">
+					<div className="flex flex-wrap gap-1">
+						{row.allowedRoutes.map((routeId) => (
+							<TagBadge
+								key={routeId}
+								name={routeId === '*' ? 'All Routes' : routeId}
+								color={routeId === '*' ? 'blue' : 'slate'}
+							/>
+						))}
+					</div>
+					{row.allowedModels && row.allowedModels.length > 0 ? (
+						<div className="flex flex-wrap gap-1">
+							{row.allowedModels.map((pattern) => (
+								<TagBadge key={pattern} name={pattern} color="violet" />
+							))}
+						</div>
+					) : (
+						<span className="text-basalt-xs text-basalt-muted-foreground">Any model</span>
+					)}
 				</div>
 			),
 		},
@@ -415,6 +426,19 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 					<div className="flex flex-col gap-basalt-space-md py-basalt-space-sm">
 						{formError ? <Banner tone="danger" size="sm" description={formError} /> : null}
 
+						<Field
+							label="Allowed Models"
+							hint="Optional model patterns (one per line, supports * wildcard, e.g. MAI-Transcribe-2*). Blank = all route models."
+							required={false}
+						>
+							<Textarea
+								rows={2}
+								placeholder="MAI-Transcribe-2.5&#10;mai-transcribe-2*"
+								value={draft.allowedModelsText}
+								onChange={(e) => setDraft((d) => ({ ...d, allowedModelsText: e.target.value }))}
+							/>
+						</Field>
+
 						<div className="grid gap-basalt-space-md sm:grid-cols-2">
 							<Field label="Key Name" required>
 								<Input
@@ -478,6 +502,19 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 									)
 								) : null}
 							</div>
+						</Field>
+
+						<Field
+							label="Allowed Models"
+							hint="Optional model patterns (one per line, supports * wildcard, e.g. MAI-Transcribe-2*). Blank = all route models."
+							required={false}
+						>
+							<Textarea
+								rows={2}
+								placeholder="MAI-Transcribe-2.5&#10;mai-transcribe-2*"
+								value={draft.allowedModelsText}
+								onChange={(e) => setDraft((d) => ({ ...d, allowedModelsText: e.target.value }))}
+							/>
 						</Field>
 
 						<div className="grid gap-basalt-space-md sm:grid-cols-2">

@@ -332,4 +332,56 @@ describe('Gateway HTTP / SSE / Multipart pass-through integration', () => {
 		expect(joinedAudit).not.toContain('secret-gemini-val')
 		expect(joinedAudit).not.toContain('entra-token-for')
 	})
+
+	test('rewrites multipart & JSON models via Admin protocol mappings and enforces allowedModels', async () => {
+		gateway.store.updateRoute('mai', {
+			modelMappings: { multipart: 'MAI-Transcribe-3' },
+			allowedModels: ['MAI-Transcribe-3', 'MAI-Transcribe-2*'],
+		})
+
+		const wavBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x11, 0x22, 0x33, 0x44])
+		const form = new FormData()
+		form.append('model', 'default')
+		form.append('audio', new Blob([wavBytes], { type: 'audio/wav' }), 'sample.wav')
+
+		const mappedRes = await fetch(`${gateway.baseUrl}/mai/speechtotext/transcriptions:transcribe`, {
+			method: 'POST',
+			headers: { 'api-key': proxyKey },
+			body: form,
+		})
+		expect(mappedRes.status).toBe(200)
+		const mappedPayload = (await mappedRes.json()) as Record<string, unknown>
+		expect(mappedPayload.model).toBe('MAI-Transcribe-3')
+		expect(mappedPayload.audioLength).toBe(8)
+		expect(mappedPayload.firstFourBytes).toEqual([0x52, 0x49, 0x46, 0x46])
+
+		const narrowKey = gateway.store.createKey({
+			name: 'MAI-2 Only Key',
+			owner: 'legacy-caller',
+			allowedRoutes: ['mai'],
+			allowedModels: ['MAI-Transcribe-2*'],
+		}).plaintextKey
+
+		const deniedForm = new FormData()
+		deniedForm.append('audio', new Blob([wavBytes], { type: 'audio/wav' }), 'sample.wav')
+		const deniedRes = await fetch(`${gateway.baseUrl}/mai/speechtotext/transcriptions:transcribe`, {
+			method: 'POST',
+			headers: { 'api-key': narrowKey },
+			body: deniedForm,
+		})
+		expect(deniedRes.status).toBe(403)
+		const deniedBody = (await deniedRes.json()) as { error: { code: string } }
+		expect(deniedBody.error.code).toBe('model_not_allowed')
+
+		const overviewRes = await fetch(`${gateway.baseUrl}/api/admin/overview`)
+		expect(overviewRes.status).toBe(200)
+		const overview = (await overviewRes.json()) as {
+			observedModels: Array<{ model: string; routeId: string | null; requests24h: number }>
+		}
+		expect(
+			overview.observedModels.some((m) => m.model === 'MAI-Transcribe-3' && m.routeId === 'mai'),
+		).toBe(true)
+
+		gateway.store.updateRoute('mai', { modelMappings: {}, allowedModels: [] })
+	})
 })

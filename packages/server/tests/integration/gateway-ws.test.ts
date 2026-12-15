@@ -197,4 +197,73 @@ describe('Gateway WebSocket bidirectional bridge integration', () => {
 			})
 		})
 	})
+
+	test('rewrites WebSocket session.update model via protocol mapping and blocks disallowed models', async () => {
+		gateway.store.updateRoute('mai', {
+			modelMappings: { websocket: 'mai-transcribe-2.5-streaming' },
+			allowedModels: ['mai-transcribe-2*'],
+		})
+
+		const wsUrl = `${gateway.baseUrl.replace('http://', 'ws://')}/mai/mai/v1/realtime`
+		const ws = openUpstreamWebSocket(wsUrl, {
+			headers: { 'api-key': proxyKey },
+		})
+
+		const echoed = await new Promise<string>((resolve, reject) => {
+			const timeout = setTimeout(() => reject(new Error('WS remap timeout')), 3000)
+			ws.addEventListener('open', () => {
+				ws.send(
+					JSON.stringify({
+						type: 'session.update',
+						session: {
+							type: 'transcription',
+							audio: {
+								input: {
+									format: { type: 'audio/pcm', rate: 16000 },
+									transcription: { model: 'default' },
+								},
+							},
+						},
+					}),
+				)
+			})
+			ws.addEventListener('message', (event) => {
+				if (typeof event.data === 'string' && event.data.startsWith('echo:')) {
+					clearTimeout(timeout)
+					ws.close(1000, 'done')
+					resolve(event.data.slice('echo:'.length))
+				}
+			})
+			ws.addEventListener('error', (err) => {
+				clearTimeout(timeout)
+				reject(err)
+			})
+		})
+
+		const parsedEcho = JSON.parse(echoed) as {
+			session: { audio: { input: { transcription: { model: string } } } }
+		}
+		expect(parsedEcho.session.audio.input.transcription.model).toBe('mai-transcribe-2.5-streaming')
+
+		// Disallowed key model is rejected at WS upgrade when mapped model violates key allowlist
+		const keyRestricted = gateway.store.createKey({
+			name: 'WS Restricted',
+			owner: 'restricted-ws',
+			allowedRoutes: ['mai'],
+			allowedModels: ['mai-transcribe-3*'],
+		}).plaintextKey
+
+		const upgradeRes = await fetch(`${gateway.baseUrl}/mai/mai/v1/realtime`, {
+			headers: {
+				'api-key': keyRestricted,
+				upgrade: 'websocket',
+				connection: 'Upgrade',
+				'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
+				'sec-websocket-version': '13',
+			},
+		})
+		expect(upgradeRes.status).toBe(403)
+
+		gateway.store.updateRoute('mai', { modelMappings: {}, allowedModels: [] })
+	})
 })
