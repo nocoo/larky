@@ -662,6 +662,22 @@ function deploy(cfg: DeployConfig): void {
 			allowedModels: [],
 			description: 'Unified MAI Transcribe gateway with Admin-managed protocol-to-model mapping',
 		},
+		{
+			id: 'mai-voice',
+			name: 'Azure AI Foundry · MAI Voice',
+			modelName: '',
+			prefix: '/mai-voice',
+			upstreamHost: cfg.foundryHost,
+			stripPrefix: true,
+			auth: { kind: 'entra_mi', scope: 'https://ai.azure.com/.default' },
+			allowedPathPrefixes: ['/tts/cognitiveservices'],
+			protocols: ['rest'],
+			modelMappings: {
+				rest: 'MAI-Voice-2.1',
+			},
+			allowedModels: [],
+			description: 'Unified MAI Voice TTS gateway with Admin-managed protocol-to-model mapping',
+		},
 	])
 
 	const secrets: Array<{ name: string; value: string }> = [

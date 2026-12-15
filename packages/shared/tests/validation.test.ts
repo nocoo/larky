@@ -203,6 +203,10 @@ describe('proxy key and IP rule validation', () => {
 			'MAI-Transcribe-2.5-Streaming',
 		)
 		expect(formatModelDisplayName('mai-transcribe-3')).toBe('MAI-Transcribe-3')
+		expect(formatModelDisplayName('mai-voice-1')).toBe('MAI-Voice-1')
+		expect(formatModelDisplayName('mai-voice-2-flash')).toBe('MAI-Voice-2-Flash')
+		expect(formatModelDisplayName('mai-voice-2.1')).toBe('MAI-Voice-2.1')
+		expect(formatModelDisplayName('mai-voice-2.1-flash')).toBe('MAI-Voice-2.1-Flash')
 		expect(formatModelDisplayName('gpt-4o-mini')).toBe('gpt-4o-mini')
 	})
 })

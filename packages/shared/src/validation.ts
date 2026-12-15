@@ -23,9 +23,11 @@ const VALID_HEADER_MODES = new Set(['api-key', 'authorization_bearer', 'x-goog-a
 export function formatModelDisplayName(raw: string | null | undefined): string {
 	const cleaned = raw?.trim() ?? ''
 	if (!cleaned) return ''
-	if (/^mai-transcribe(?:-|$)/i.test(cleaned)) {
-		const rest = cleaned.slice('mai-transcribe'.length)
-		if (!rest) return 'MAI-Transcribe'
+	const maiPrefixMatch = /^(mai-(?:transcribe|voice))(?:-|$)/i.exec(cleaned)
+	if (maiPrefixMatch?.[1]) {
+		const family = maiPrefixMatch[1].toLowerCase() === 'mai-voice' ? 'MAI-Voice' : 'MAI-Transcribe'
+		const rest = cleaned.slice(maiPrefixMatch[1].length)
+		if (!rest) return family
 		const formattedRest = rest
 			.split('-')
 			.map((segment) => {
@@ -36,7 +38,7 @@ export function formatModelDisplayName(raw: string | null | undefined): string {
 				return segment
 			})
 			.join('-')
-		return `MAI-Transcribe${formattedRest}`
+		return `${family}${formattedRest}`
 	}
 	return cleaned
 }

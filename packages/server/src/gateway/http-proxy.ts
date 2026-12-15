@@ -4,6 +4,8 @@ import {
 	extractModelFromResponseHeaders,
 	inspectAndRewriteJsonModel,
 	inspectAndRewriteMultipartModel,
+	inspectAndRewriteSsmlModel,
+	isSsmlContentType,
 	rewriteQueryModel,
 	tapRequestBodyForModel,
 } from './model-inspector.ts'
@@ -89,6 +91,7 @@ export async function proxyHttpRequest(
 	const accept = (req.headers.get('accept') ?? '').toLowerCase()
 	const isMultipart = lowerCt.startsWith('multipart/')
 	const isJson = lowerCt.includes('application/json') || lowerCt.includes('+json')
+	const isSsml = isSsmlContentType(lowerCt)
 
 	const routeAllowedModels = options.route.allowedModels ?? []
 	const keyAllowedModels = options.keyAllowedModels ?? []
@@ -106,7 +109,12 @@ export async function proxyHttpRequest(
 	const outboundHeaders = buildOutboundHeaders(req.headers, options.credential)
 	let outboundBody: BodyInit | undefined
 
-	if (hasBody && req.body && (initialMappedModel || needsPolicyCheck) && (isMultipart || isJson)) {
+	if (
+		hasBody &&
+		req.body &&
+		(initialMappedModel || needsPolicyCheck) &&
+		(isMultipart || isJson || isSsml)
+	) {
 		const rawLength = Number(req.headers.get('content-length') ?? 0)
 		const maxBytes = isMultipart ? MAX_MULTIPART_INSPECT_BYTES : MAX_JSON_INSPECT_BYTES
 		if (Number.isFinite(rawLength) && rawLength > maxBytes) {
@@ -131,6 +139,17 @@ export async function proxyHttpRequest(
 			if (requestedModel) options.onRequestedModel?.(requestedModel)
 			outboundBody = res.bytes.slice()
 			outboundHeaders.set('content-length', String(res.bytes.byteLength))
+		} else if (isSsml) {
+			const rawText = new TextDecoder('utf-8').decode(rawBytes)
+			const res = inspectAndRewriteSsmlModel(rawText, initialMappedModel)
+			requestedModel = res.originalModel ?? requestedModel
+			mappedModel = initialMappedModel
+			const effectiveModel = mappedModel ?? requestedModel
+			enforceModelAllowlist(effectiveModel, requestedModel, routeAllowedModels, keyAllowedModels)
+			if (requestedModel) options.onRequestedModel?.(requestedModel)
+			const outBytes = Buffer.from(res.text, 'utf8')
+			outboundBody = outBytes
+			outboundHeaders.set('content-length', String(outBytes.byteLength))
 		} else {
 			const rawText = new TextDecoder('utf-8').decode(rawBytes)
 			const probe = inspectAndRewriteJsonModel(rawText, null, 'json')
@@ -158,7 +177,8 @@ export async function proxyHttpRequest(
 			if (qRes.rewritten) mappedModel = initialMappedModel
 		}
 		const effectiveModel = mappedModel ?? initialMappedModel ?? requestedModel
-		if (needsPolicyCheck) {
+		// Read-only metadata endpoints (e.g. GET /voices/list) without a model parameter pass through.
+		if (needsPolicyCheck && (hasBody || Boolean(effectiveModel))) {
 			enforceModelAllowlist(effectiveModel, requestedModel, routeAllowedModels, keyAllowedModels)
 		}
 		outboundBody =

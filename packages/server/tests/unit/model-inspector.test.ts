@@ -6,6 +6,8 @@ import {
 	extractModelFromText,
 	inspectAndRewriteJsonModel,
 	inspectAndRewriteMultipartModel,
+	inspectAndRewriteSsmlModel,
+	isSsmlContentType,
 	normalizeModelName,
 	rewriteQueryModel,
 	tapRequestBodyForModel,
@@ -317,5 +319,49 @@ describe('model-inspector', () => {
 				'whisper-2',
 			).rewritten,
 		).toBe(false)
+	})
+
+	test('extracts and rewrites MAI-Voice models in SSML payloads', () => {
+		expect(isSsmlContentType('application/ssml+xml; charset=utf-8')).toBe(true)
+		expect(isSsmlContentType('text/xml')).toBe(true)
+		expect(isSsmlContentType('application/json')).toBe(false)
+
+		const ssmlWithModel =
+			"<speak version='1.0' xml:lang='zh-CN'><voice name='zh-CN-Bo:MAI-Voice-2.1'>你好</voice></speak>"
+		expect(extractModelFromText(ssmlWithModel)).toBe('MAI-Voice-2.1')
+
+		// Sniff SSML stream without buffering
+		const detected: string[] = []
+		const sniffer = createChunkModelSniffer('application/ssml+xml', (m) => detected.push(m))
+		sniffer(new TextEncoder().encode(ssmlWithModel))
+		expect(detected).toEqual(['MAI-Voice-2.1'])
+
+		// Inspect-only (passthrough)
+		const passthrough = inspectAndRewriteSsmlModel(ssmlWithModel, null)
+		expect(passthrough.originalModel).toBe('MAI-Voice-2.1')
+		expect(passthrough.effectiveModel).toBe('MAI-Voice-2.1')
+		expect(passthrough.rewritten).toBe(false)
+
+		// Bare speaker name -> appends mapped model
+		const bareSsml =
+			'<speak version="1.0" xml:lang="zh-CN"><voice name="zh-CN-Bo">你好</voice></speak>'
+		const appended = inspectAndRewriteSsmlModel(bareSsml, 'MAI-Voice-2.1')
+		expect(appended.originalModel).toBeNull()
+		expect(appended.effectiveModel).toBe('MAI-Voice-2.1')
+		expect(appended.rewritten).toBe(true)
+		expect(appended.text).toContain('name="zh-CN-Bo:MAI-Voice-2.1"')
+
+		// Explicit old model -> strictly rewritten to mapped model
+		const remapped = inspectAndRewriteSsmlModel(ssmlWithModel, 'MAI-Voice-2')
+		expect(remapped.originalModel).toBe('MAI-Voice-2.1')
+		expect(remapped.effectiveModel).toBe('MAI-Voice-2')
+		expect(remapped.rewritten).toBe(true)
+		expect(remapped.text).toContain("name='zh-CN-Bo:MAI-Voice-2'")
+
+		// Same target model -> no-op
+		expect(inspectAndRewriteSsmlModel(ssmlWithModel, 'MAI-Voice-2.1').rewritten).toBe(false)
+
+		// SSML without <voice> -> unchanged
+		expect(inspectAndRewriteSsmlModel('<speak>Hi</speak>', 'MAI-Voice-2.1').rewritten).toBe(false)
 	})
 })

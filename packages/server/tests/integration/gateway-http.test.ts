@@ -65,6 +65,22 @@ describe('Gateway HTTP / SSE / Multipart pass-through integration', () => {
 					})
 				}
 
+				if (url.pathname === '/tts/cognitiveservices/voices/list') {
+					return Response.json([{ ShortName: 'zh-CN-Bo:MAI-Voice-2.1', Locale: 'zh-CN' }])
+				}
+
+				if (url.pathname === '/tts/cognitiveservices/v1') {
+					const ssml = await req.text()
+					return new Response(new Uint8Array([0x49, 0x44, 0x33, 0x03]), {
+						status: 200,
+						headers: {
+							'content-type': 'audio/mpeg',
+							'x-echo-ssml': encodeURIComponent(ssml),
+							'x-echo-format': req.headers.get('x-microsoft-outputformat') ?? '',
+						},
+					})
+				}
+
 				if (url.pathname === '/v1/redirect-trap') {
 					return new Response(null, {
 						status: 302,
@@ -383,5 +399,66 @@ describe('Gateway HTTP / SSE / Multipart pass-through integration', () => {
 		).toBe(true)
 
 		gateway.store.updateRoute('mai', { modelMappings: {}, allowedModels: [] })
+	})
+
+	test('proxies MAI-Voice SSML with protocol mapping, allowlist enforcement, and GET voices list', async () => {
+		gateway.store.createRoute({
+			id: 'mai-voice',
+			name: 'MAI Voice',
+			prefix: '/mai-voice',
+			upstreamHost,
+			stripPrefix: true,
+			auth: { kind: 'entra_mi', scope: 'https://ai.azure.com/.default' },
+			allowedPathPrefixes: ['/tts/cognitiveservices'],
+			protocols: ['rest'],
+			modelMappings: { rest: 'MAI-Voice-2.1' },
+			allowedModels: ['MAI-Voice-2.1', 'MAI-Voice-2', 'MAI-Voice-1'],
+		})
+
+		// GET /voices/list passes even when allowedModels is configured
+		const voicesRes = await fetch(
+			`${gateway.baseUrl}/mai-voice/tts/cognitiveservices/voices/list`,
+			{ headers: { 'api-key': proxyKey } },
+		)
+		expect(voicesRes.status).toBe(200)
+
+		// Bare voice name in SSML is rewritten to zh-CN-Bo:MAI-Voice-2.1
+		const mappedRes = await fetch(`${gateway.baseUrl}/mai-voice/tts/cognitiveservices/v1`, {
+			method: 'POST',
+			headers: {
+				'api-key': proxyKey,
+				'content-type': 'application/ssml+xml',
+				'x-microsoft-outputformat': 'audio-24khz-96kbitrate-mono-mp3',
+			},
+			body: '<speak version="1.0" xml:lang="zh-CN"><voice name="zh-CN-Bo">你好</voice></speak>',
+		})
+		expect(mappedRes.status).toBe(200)
+		expect(mappedRes.headers.get('content-type')).toBe('audio/mpeg')
+		expect(decodeURIComponent(mappedRes.headers.get('x-echo-ssml') ?? '')).toContain(
+			'name="zh-CN-Bo:MAI-Voice-2.1"',
+		)
+		expect(mappedRes.headers.get('x-echo-format')).toBe('audio-24khz-96kbitrate-mono-mp3')
+
+		// Passthrough route blocks disallowed Flash model when allowlist excludes *-Flash
+		gateway.store.updateRoute('mai-voice', { modelMappings: {} })
+		const flashBlocked = await fetch(`${gateway.baseUrl}/mai-voice/tts/cognitiveservices/v1`, {
+			method: 'POST',
+			headers: {
+				'api-key': proxyKey,
+				'content-type': 'application/ssml+xml',
+			},
+			body: '<speak version="1.0" xml:lang="zh-CN"><voice name="zh-CN-Bo:MAI-Voice-2.1-Flash">你好</voice></speak>',
+		})
+		expect(flashBlocked.status).toBe(403)
+		const errBody = (await flashBlocked.json()) as { error: { code: string } }
+		expect(errBody.error.code).toBe('model_not_allowed')
+
+		const overviewRes = await fetch(`${gateway.baseUrl}/api/admin/overview`)
+		const overview = (await overviewRes.json()) as {
+			observedModels: Array<{ model: string; routeId: string | null }>
+		}
+		expect(
+			overview.observedModels.some((m) => m.model === 'MAI-Voice-2.1' && m.routeId === 'mai-voice'),
+		).toBe(true)
 	})
 })

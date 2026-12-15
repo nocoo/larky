@@ -5,6 +5,7 @@ const PATH_DEPLOYMENT_RE = /\/deployments\/([^/?#]+)/i
 const PATH_MODEL_RE = /\/models\/([^/:?#]+)/i
 const MULTIPART_MODEL_FIELD_RE =
 	/name="model"[^\r\n]*\r?\n(?:[^\r\n]+\r?\n)*\r?\n([^\r\n]{1,120})(?:\r?\n|$)/i
+const SSML_VOICE_ATTR_RE = /(<voice\b[^>]*\bname\s*=\s*)(["'])([^"']{1,200})\2/i
 
 const MAX_JSON_SNIFF_BYTES = 16 * 1024
 const MAX_MULTIPART_SCAN_WINDOW = 4096
@@ -120,7 +121,84 @@ export function extractModelFromText(text: string): string | null {
 		const normalized = normalizeModelName(mpMatch[1])
 		if (normalized) return normalized
 	}
+	const ssmlMatch = SSML_VOICE_ATTR_RE.exec(text)
+	if (ssmlMatch?.[3]) {
+		const rawVoice = ssmlMatch[3].trim()
+		const colonIdx = rawVoice.indexOf(':')
+		if (colonIdx > 0) {
+			const normalized = normalizeModelName(rawVoice.slice(colonIdx + 1))
+			if (normalized) return normalized
+		}
+	}
 	return null
+}
+
+export function isSsmlContentType(contentType: string): boolean {
+	const ct = contentType.toLowerCase()
+	return ct.includes('ssml+xml') || ct.includes('application/xml') || ct.includes('text/xml')
+}
+
+export interface SsmlModelRewriteResult {
+	text: string
+	originalModel: string | null
+	effectiveModel: string | null
+	rewritten: boolean
+}
+
+export function inspectAndRewriteSsmlModel(
+	ssmlText: string,
+	targetModel: string | null,
+): SsmlModelRewriteResult {
+	const match = SSML_VOICE_ATTR_RE.exec(ssmlText)
+	if (!match?.[3]) {
+		return {
+			text: ssmlText,
+			originalModel: null,
+			effectiveModel: targetModel,
+			rewritten: false,
+		}
+	}
+
+	const rawVoice = match[3].trim()
+	const colonIdx = rawVoice.indexOf(':')
+	const speaker = colonIdx > 0 ? rawVoice.slice(0, colonIdx).trim() : rawVoice
+	const originalModel = colonIdx > 0 ? normalizeModelName(rawVoice.slice(colonIdx + 1)) : null
+
+	if (!targetModel || !speaker) {
+		return {
+			text: ssmlText,
+			originalModel,
+			effectiveModel: targetModel ?? originalModel,
+			rewritten: false,
+		}
+	}
+
+	const nextVoice = `${speaker}:${targetModel}`
+	if (nextVoice === rawVoice) {
+		return {
+			text: ssmlText,
+			originalModel,
+			effectiveModel: targetModel,
+			rewritten: false,
+		}
+	}
+
+	const rewrittenText = ssmlText.replace(
+		new RegExp(SSML_VOICE_ATTR_RE.source, 'gi'),
+		(_full, prefix: string, quote: string, val: string) => {
+			const trimmed = val.trim()
+			const idx = trimmed.indexOf(':')
+			const spk = idx > 0 ? trimmed.slice(0, idx).trim() : trimmed
+			return spk ? `${prefix}${quote}${spk}:${targetModel}${quote}` : _full
+		},
+	)
+
+	return {
+		text: rewrittenText,
+		originalModel,
+		effectiveModel: targetModel,
+		rewritten: rewrittenText !== ssmlText,
+	}
 }
 
 export function createChunkModelSniffer(
@@ -131,6 +209,7 @@ export function createChunkModelSniffer(
 	const isMultipart = ct.startsWith('multipart/')
 	const isTextual =
 		isMultipart ||
+		isSsmlContentType(ct) ||
 		ct.includes('application/json') ||
 		ct.includes('+json') ||
 		ct.startsWith('text/event-stream')
@@ -524,7 +603,10 @@ export function tapRequestBodyForModel(
 	if (!body) return undefined
 	const ct = contentType.toLowerCase()
 	const shouldInspect =
-		ct.startsWith('multipart/') || ct.includes('application/json') || ct.includes('+json')
+		ct.startsWith('multipart/') ||
+		isSsmlContentType(ct) ||
+		ct.includes('application/json') ||
+		ct.includes('+json')
 	if (!shouldInspect) return body
 
 	const sniffer = createChunkModelSniffer(contentType, onModel)

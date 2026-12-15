@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.7.0 - 2026-12-15
+
+### Added
+- Native SSML (`application/ssml+xml` / XML) model extraction, protocol-level `<voice name="speaker:model">` mapping/rewriting, and `allowedModels` enforcement for Azure AI Foundry **MAI-Voice** TTS models (`MAI-Voice-1`, `MAI-Voice-2`, `MAI-Voice-2-Flash`, `MAI-Voice-2.1`, `MAI-Voice-2.1-Flash`).
+- Unified `MAI-Voice-*` canonical display casing alongside `MAI-Transcribe-*` across Overview Model Breakdown, Models & Routes, Live Traffic, and Audit Logs.
+- Seed `/mai-voice` route in `scripts/deploy-azure.ts` for fresh deployments.
+
+### Fixed
+- Allow read-only metadata endpoints without a model parameter (e.g. `GET /tts/cognitiveservices/voices/list`) to pass through when `allowedModels` is configured on a route.
+
 ## v0.6.0 - 2026-12-15
 
 ### Added
