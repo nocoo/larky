@@ -315,15 +315,34 @@ describe('Gateway HTTP / SSE / Multipart pass-through integration', () => {
 		})
 		expect(forbiddenSubPath.status).toBe(403)
 
-		// RPM limit (2 rpm) on restrictedKey
-		const r1 = await fetch(`${gateway.baseUrl}/mai/speechtotext/ok1`, {
+		// Disallowed protocol (REST GET on multipart/websocket-only /mai) is blocked before RPM/upstream
+		const disallowedRest = await fetch(`${gateway.baseUrl}/mai/speechtotext/ok0`, {
 			headers: { 'api-key': restrictedKey },
+		})
+		expect(disallowedRest.status).toBe(403)
+		const disallowedRestBody = (await disallowedRest.json()) as { error: { code: string } }
+		expect(disallowedRestBody.error.code).toBe('protocol_not_allowed')
+
+		// RPM limit (2 rpm) on restrictedKey using allowed multipart protocol
+		const makeMultipart = () => {
+			const form = new FormData()
+			form.append('model', 'mai-transcribe-1')
+			return form
+		}
+		const r1 = await fetch(`${gateway.baseUrl}/mai/speechtotext/ok1`, {
+			method: 'POST',
+			headers: { 'api-key': restrictedKey },
+			body: makeMultipart(),
 		})
 		const r2 = await fetch(`${gateway.baseUrl}/mai/speechtotext/ok2`, {
+			method: 'POST',
 			headers: { 'api-key': restrictedKey },
+			body: makeMultipart(),
 		})
 		const r3 = await fetch(`${gateway.baseUrl}/mai/speechtotext/ok3`, {
+			method: 'POST',
 			headers: { 'api-key': restrictedKey },
+			body: makeMultipart(),
 		})
 		expect(r1.status).toBe(404) // reached upstream (which returned 404)
 		expect(r2.status).toBe(404)

@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
+	type GatewayProtocol,
 	type GatewayRoute,
 	type IpRule,
 	type ProxyKeyRecord,
@@ -61,6 +62,53 @@ export function isRouteAllowedForKey(key: ProxyKeyRecord, route: GatewayRoute): 
 	)
 }
 
+export function isProtocolAllowed(
+	protocol: GatewayProtocol,
+	allowedProtocols: readonly GatewayProtocol[] | undefined,
+): boolean {
+	if (!Array.isArray(allowedProtocols) || allowedProtocols.length === 0) return false
+	return allowedProtocols.includes(protocol)
+}
+
+export function isWebSocketUpgrade(headers: Headers): boolean {
+	const upgrade = headers.get('upgrade')
+	if (!upgrade) return false
+	return upgrade.split(',').some((token) => token.trim().toLowerCase() === 'websocket')
+}
+
+export function classifyRequestProtocolFromMeta(
+	headers: Headers,
+	searchParams?: URLSearchParams,
+): GatewayProtocol {
+	if (isWebSocketUpgrade(headers)) return 'websocket'
+	const contentType = headers.get('content-type')?.trim().toLowerCase() ?? ''
+	if (contentType.startsWith('multipart/')) return 'multipart'
+	const accept = headers.get('accept')?.toLowerCase() ?? ''
+	if (accept.includes('text/event-stream')) return 'sse'
+	if (
+		searchParams?.get('alt')?.toLowerCase() === 'sse' ||
+		searchParams?.get('stream')?.toLowerCase() === 'true'
+	) {
+		return 'sse'
+	}
+	return 'rest'
+}
+
+export function isJsonStreamPayload(rawBytes: Uint8Array): boolean {
+	if (rawBytes.byteLength === 0) return false
+	try {
+		const parsed: unknown = JSON.parse(new TextDecoder('utf-8').decode(rawBytes))
+		return (
+			typeof parsed === 'object' &&
+			parsed !== null &&
+			!Array.isArray(parsed) &&
+			(parsed as Record<string, unknown>).stream === true
+		)
+	} catch {
+		return false
+	}
+}
+
 export interface RateLimitDecision {
 	allowed: boolean
 	remaining: number
@@ -117,6 +165,7 @@ export type GatewayAuthResult =
 			key: ProxyKeyRecord
 			route: GatewayRoute
 			forwardedPath: string
+			protocol: GatewayProtocol
 	  }
 	| {
 			ok: false
@@ -125,20 +174,24 @@ export type GatewayAuthResult =
 			message: string
 			owner: string | null
 			routeId: string | null
+			protocol?: GatewayProtocol
 			retryAfterSeconds?: number
 	  }
 
-export function authorizeGatewayRequest(params: {
+export async function authorizeGatewayRequest(params: {
 	pathname: string
 	sourceIp: string
 	inboundKey: string | null
+	protocol:
+		| GatewayProtocol
+		| ((route: GatewayRoute, key: ProxyKeyRecord) => Promise<GatewayProtocol> | GatewayProtocol)
 	routes: readonly GatewayRoute[]
 	keys: readonly ProxyKeyRecord[]
 	ipRules: readonly IpRule[]
 	enforceIpAllowlist: boolean
 	rateLimiter: SlidingWindowRateLimiter
 	nowMs?: number
-}): GatewayAuthResult {
+}): Promise<GatewayAuthResult> {
 	const ipDecision = evaluateIpAccess(params.sourceIp, params.ipRules, params.enforceIpAllowlist)
 	if (!ipDecision.allowed) {
 		return {
@@ -219,6 +272,23 @@ export function authorizeGatewayRequest(params: {
 		}
 	}
 
+	const actualProtocol =
+		typeof params.protocol === 'function'
+			? await params.protocol(matched.route, key)
+			: params.protocol
+
+	if (!isProtocolAllowed(actualProtocol, matched.route.protocols)) {
+		return {
+			ok: false,
+			status: 403,
+			errorCode: 'protocol_not_allowed',
+			message: `Protocol "${actualProtocol}" is not allowed on this route`,
+			owner: key.owner,
+			routeId: matched.route.id,
+			protocol: actualProtocol,
+		}
+	}
+
 	if (key.rpmLimit !== null) {
 		const limit = params.rateLimiter.consume(key.id, key.rpmLimit)
 		if (!limit.allowed) {
@@ -229,6 +299,7 @@ export function authorizeGatewayRequest(params: {
 				message: 'Rate limit exceeded for API key',
 				owner: key.owner,
 				routeId: matched.route.id,
+				protocol: actualProtocol,
 				retryAfterSeconds: limit.retryAfterSeconds,
 			}
 		}
@@ -239,5 +310,6 @@ export function authorizeGatewayRequest(params: {
 		key,
 		route: matched.route,
 		forwardedPath: matched.forwardedPath,
+		protocol: actualProtocol,
 	}
 }

@@ -16,13 +16,22 @@ import { HexlyProjectIdentityCache, resolveHexlyApiBase } from './admin/project-
 import { AuditLogger } from './audit.ts'
 import type { AzureBlobSqliteSync } from './db/blob-sync.ts'
 import { SqliteStore } from './db/store.ts'
-import { SlidingWindowRateLimiter, authorizeGatewayRequest } from './gateway/auth-guard.ts'
+import {
+	type GatewayAuthResult,
+	SlidingWindowRateLimiter,
+	authorizeGatewayRequest,
+	classifyRequestProtocolFromMeta,
+	isJsonStreamPayload,
+	isProtocolAllowed,
+} from './gateway/auth-guard.ts'
 import { MissingUpstreamSecretError, resolveUpstreamCredential } from './gateway/credentials.ts'
 import { extractClientIp, extractInboundApiKey } from './gateway/headers.ts'
 import {
+	MAX_JSON_INSPECT_BYTES,
 	ModelPolicyError,
 	PayloadInspectionLimitError,
 	proxyHttpRequest,
+	readRequestBodyWithLimit,
 } from './gateway/http-proxy.ts'
 import { extractModelFromRequestMeta, rewriteQueryModel } from './gateway/model-inspector.ts'
 import { buildUpstreamUrl } from './gateway/router.ts'
@@ -30,7 +39,6 @@ import { ManagedIdentityTokenCache, type TokenFetcher } from './gateway/token-ca
 import { type WsSessionData, createWebSocketProxyHandler } from './gateway/ws-proxy.ts'
 import {
 	LiveTelemetryTracker,
-	classifyInboundHttpKind,
 	classifyResponseHttpKind,
 	wrapResponseStreamForTelemetry,
 } from './telemetry.ts'
@@ -96,10 +104,6 @@ function jsonError(
 		},
 		{ status, headers: extraHeaders },
 	)
-}
-
-function isWebSocketUpgrade(req: Request): boolean {
-	return req.headers.get('upgrade')?.toLowerCase() === 'websocket'
 }
 
 async function serveAdminStatic(url: URL, staticDir: string): Promise<Response> {
@@ -266,21 +270,89 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 			}
 
 			// 4. Gateway Proxy Pipeline (HTTP / SSE / Multipart / WebSocket)
-			const wsRequested = isWebSocketUpgrade(req)
+			const metaProtocol = classifyRequestProtocolFromMeta(req.headers, url.searchParams)
 			let requestedModel = extractModelFromRequestMeta(url, req.headers)
 			const inboundKey = extractInboundApiKey(req.headers)
-			const authz = authorizeGatewayRequest({
-				pathname: url.pathname,
-				sourceIp,
-				inboundKey,
-				routes: store.listRoutes(),
-				keys: store.listKeys(),
-				ipRules: store.listIpRules(),
-				enforceIpAllowlist: settings.enforceIpAllowlist,
-				rateLimiter,
-			})
+			let preReadBodyBytes: Uint8Array | undefined
+			let inspectedOwner: string | null = null
+			let inspectedRouteId: string | null = null
+
+			let authz: GatewayAuthResult
+			try {
+				authz = await authorizeGatewayRequest({
+					pathname: url.pathname,
+					sourceIp,
+					inboundKey,
+					protocol: async (route, key) => {
+						inspectedOwner = key.owner
+						inspectedRouteId = route.id
+						if (metaProtocol !== 'rest') return metaProtocol
+						const method = req.method.toUpperCase()
+						const hasBody = method !== 'GET' && method !== 'HEAD'
+						if (!hasBody || !req.body) return 'rest'
+
+						const hasRest = isProtocolAllowed('rest', route.protocols)
+						const hasSse = isProtocolAllowed('sse', route.protocols)
+						if (hasRest && hasSse) return 'rest'
+
+						const lowerCt = (req.headers.get('content-type') ?? '').trim().toLowerCase()
+						const couldBeJson =
+							lowerCt === '' ||
+							lowerCt.includes('application/json') ||
+							lowerCt.includes('+json') ||
+							lowerCt.startsWith('text/plain')
+						if (!couldBeJson) return 'rest'
+
+						try {
+							const rawBytes = await readRequestBodyWithLimit(req, MAX_JSON_INSPECT_BYTES)
+							preReadBodyBytes = rawBytes
+							return isJsonStreamPayload(rawBytes) ? 'sse' : 'rest'
+						} catch (err) {
+							if (err instanceof PayloadInspectionLimitError && !hasRest && !hasSse) {
+								return 'rest'
+							}
+							throw err
+						}
+					},
+					routes: store.listRoutes(),
+					keys: store.listKeys(),
+					ipRules: store.listIpRules(),
+					enforceIpAllowlist: settings.enforceIpAllowlist,
+					rateLimiter,
+				})
+			} catch (err) {
+				if (err instanceof PayloadInspectionLimitError) {
+					const totalMs = Math.round(performance.now() - reqStart)
+					audit.log({
+						requestId,
+						owner: inspectedOwner,
+						routeId: inspectedRouteId,
+						requestedModel,
+						method: req.method,
+						path: url.pathname,
+						sourceIp,
+						statusCode: err.status,
+						upstreamLatencyMs: 0,
+						totalMs,
+						isWebSocket: false,
+						errorCode: err.errorCode,
+					})
+					telemetry.recordImmediateEvent({
+						kind: metaProtocol,
+						owner: inspectedOwner,
+						routeId: inspectedRouteId,
+						requestedModel,
+						statusCode: err.status,
+						upstreamLatencyMs: 0,
+						totalMs,
+					})
+					return jsonError(err.status, err.errorCode, err.message)
+				}
+				throw err
+			}
 
 			if (!authz.ok) {
+				const deniedProtocol = authz.protocol ?? metaProtocol
 				const totalMs = Math.round(performance.now() - reqStart)
 				audit.log({
 					requestId,
@@ -293,11 +365,11 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					statusCode: authz.status,
 					upstreamLatencyMs: 0,
 					totalMs,
-					isWebSocket: wsRequested,
+					isWebSocket: deniedProtocol === 'websocket',
 					errorCode: authz.errorCode,
 				})
 				telemetry.recordImmediateEvent({
-					kind: wsRequested ? 'websocket' : classifyInboundHttpKind(req.headers),
+					kind: deniedProtocol,
 					owner: authz.owner,
 					routeId: authz.routeId,
 					requestedModel,
@@ -311,6 +383,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 				return jsonError(authz.status, authz.errorCode, authz.message, extraHeaders)
 			}
 
+			const wsRequested = authz.protocol === 'websocket'
 			store.touchKeyLastUsed(authz.key.id)
 			requestedModel = extractModelFromRequestMeta(url, req.headers, authz.forwardedPath)
 
@@ -338,7 +411,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					errorCode,
 				})
 				telemetry.recordImmediateEvent({
-					kind: wsRequested ? 'websocket' : classifyInboundHttpKind(req.headers),
+					kind: authz.protocol,
 					owner: authz.key.owner,
 					routeId: authz.route.id,
 					requestedModel,
@@ -448,7 +521,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 			}
 
 			// 4b. Zero-buffering HTTP / SSE / Multipart pass-through (with optional protocol model mapping & allowlist)
-			const initialKind = classifyInboundHttpKind(req.headers)
+			const initialKind = authz.protocol
 			const rawContentLength = Number(req.headers.get('content-length') ?? 0)
 			const inboundBytes =
 				Number.isFinite(rawContentLength) && rawContentLength > 0 ? rawContentLength : 0
@@ -479,6 +552,7 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 					requestedModel,
 					keyAllowedModels: authz.key.allowedModels,
 					allowInsecureLoopback: allowLoopbackUpstream,
+					preReadBodyBytes,
 					onRequestedModel(model) {
 						if (!requestedModel) {
 							requestedModel = model
@@ -493,6 +567,38 @@ export function createLarkyServer(options: LarkyServerOptions = {}): LarkyServer
 				}
 				let responseModel = headerModel
 				const finalKind = classifyResponseHttpKind(initialKind, response.headers)
+				if (!isProtocolAllowed(finalKind, authz.route.protocols)) {
+					await response.body?.cancel().catch(() => {})
+					const totalMs = Math.round(performance.now() - reqStart)
+					telemetry.updateConnection(requestId, { kind: finalKind })
+					telemetry.closeConnection(requestId, {
+						statusCode: 403,
+						upstreamLatencyMs,
+						totalMs,
+						requestedModel,
+						responseModel,
+					})
+					audit.log({
+						requestId,
+						owner: authz.key.owner,
+						routeId: authz.route.id,
+						requestedModel,
+						responseModel,
+						method: req.method,
+						path: url.pathname,
+						sourceIp,
+						statusCode: 403,
+						upstreamLatencyMs,
+						totalMs,
+						isWebSocket: false,
+						errorCode: 'protocol_not_allowed',
+					})
+					return jsonError(
+						403,
+						'protocol_not_allowed',
+						`Protocol "${finalKind}" is not allowed on this route`,
+					)
+				}
 				telemetry.updateConnection(requestId, {
 					kind: finalKind,
 					state: 'streaming',

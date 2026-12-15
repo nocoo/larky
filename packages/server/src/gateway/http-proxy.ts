@@ -1,6 +1,7 @@
 import { type GatewayRoute, isModelAllowed } from '@larky/shared'
 import { type OutboundCredential, buildOutboundHeaders, filterResponseHeaders } from './headers.ts'
 import {
+	createChunkModelSniffer,
 	extractModelFromResponseHeaders,
 	inspectAndRewriteJsonModel,
 	inspectAndRewriteMultipartModel,
@@ -11,7 +12,7 @@ import {
 } from './model-inspector.ts'
 import { buildUpstreamUrl } from './router.ts'
 
-const MAX_JSON_INSPECT_BYTES = 16 * 1024 * 1024
+export const MAX_JSON_INSPECT_BYTES = 16 * 1024 * 1024
 const MAX_MULTIPART_INSPECT_BYTES = 64 * 1024 * 1024
 
 export class ModelPolicyError extends Error {
@@ -36,6 +37,48 @@ export class PayloadInspectionLimitError extends Error {
 		super(message)
 		this.name = 'PayloadInspectionLimitError'
 	}
+}
+
+export async function readRequestBodyWithLimit(
+	req: Request,
+	maxBytes: number,
+): Promise<Uint8Array> {
+	const rawLength = Number(req.headers.get('content-length') ?? 0)
+	if (Number.isFinite(rawLength) && rawLength > maxBytes) {
+		throw new PayloadInspectionLimitError(
+			`Request body exceeds ${Math.round(maxBytes / (1024 * 1024))} MiB inspection limit`,
+		)
+	}
+	if (!req.body) return new Uint8Array(0)
+
+	const reader = req.body.getReader()
+	const chunks: Uint8Array[] = []
+	let total = 0
+	try {
+		while (true) {
+			const { done, value } = await reader.read()
+			if (done) break
+			if (!value) continue
+			total += value.byteLength
+			if (total > maxBytes) {
+				await reader.cancel().catch(() => {})
+				throw new PayloadInspectionLimitError(
+					`Request body exceeds ${Math.round(maxBytes / (1024 * 1024))} MiB inspection limit`,
+				)
+			}
+			chunks.push(value)
+		}
+	} finally {
+		reader.releaseLock()
+	}
+
+	const combined = new Uint8Array(total)
+	let offset = 0
+	for (const chunk of chunks) {
+		combined.set(chunk, offset)
+		offset += chunk.byteLength
+	}
+	return combined
 }
 
 export interface HttpProxyResult {
@@ -81,6 +124,7 @@ export async function proxyHttpRequest(
 		requestedModel?: string | null
 		keyAllowedModels?: readonly string[]
 		allowInsecureLoopback?: boolean
+		preReadBodyBytes?: Uint8Array
 		onRequestedModel?: (model: string) => void
 	},
 ): Promise<HttpProxyResult> {
@@ -111,24 +155,15 @@ export async function proxyHttpRequest(
 
 	if (
 		hasBody &&
-		req.body &&
+		(options.preReadBodyBytes !== undefined || req.body) &&
 		(initialMappedModel || needsPolicyCheck) &&
 		(isMultipart || isJson || isSsml)
 	) {
-		const rawLength = Number(req.headers.get('content-length') ?? 0)
 		const maxBytes = isMultipart ? MAX_MULTIPART_INSPECT_BYTES : MAX_JSON_INSPECT_BYTES
-		if (Number.isFinite(rawLength) && rawLength > maxBytes) {
-			throw new PayloadInspectionLimitError(
-				`Request body exceeds ${Math.round(maxBytes / (1024 * 1024))} MiB model inspection limit`,
-			)
-		}
-
-		const rawBytes = new Uint8Array(await req.arrayBuffer())
-		if (rawBytes.byteLength > maxBytes) {
-			throw new PayloadInspectionLimitError(
-				`Request body exceeds ${Math.round(maxBytes / (1024 * 1024))} MiB model inspection limit`,
-			)
-		}
+		const rawBytes =
+			options.preReadBodyBytes !== undefined
+				? options.preReadBodyBytes
+				: await readRequestBodyWithLimit(req, maxBytes)
 
 		if (isMultipart) {
 			const res = inspectAndRewriteMultipartModel(rawBytes, contentType, initialMappedModel)
@@ -181,12 +216,21 @@ export async function proxyHttpRequest(
 		if (needsPolicyCheck && (hasBody || Boolean(effectiveModel))) {
 			enforceModelAllowlist(effectiveModel, requestedModel, routeAllowedModels, keyAllowedModels)
 		}
-		outboundBody =
-			hasBody && req.body
-				? options.onRequestedModel
-					? tapRequestBodyForModel(req.body, contentType, options.onRequestedModel)
-					: req.body
-				: undefined
+		if (options.preReadBodyBytes !== undefined) {
+			if (options.onRequestedModel) {
+				const sniffer = createChunkModelSniffer(contentType, options.onRequestedModel)
+				sniffer(options.preReadBodyBytes)
+			}
+			outboundBody = options.preReadBodyBytes.slice()
+			outboundHeaders.set('content-length', String(options.preReadBodyBytes.byteLength))
+		} else {
+			outboundBody =
+				hasBody && req.body
+					? options.onRequestedModel
+						? tapRequestBodyForModel(req.body, contentType, options.onRequestedModel)
+						: req.body
+					: undefined
+		}
 	}
 
 	const upstreamUrl = buildUpstreamUrl(options.route, options.forwardedPath, effectiveSearch, {
