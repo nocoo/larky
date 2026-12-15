@@ -1,0 +1,18 @@
+title = "Larky gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "RFC 6455 sample Sec-WebSocket-Key used in WebSocket upgrade integration tests"
+condition = "AND"
+paths = ['''^packages/server/tests/integration/gateway-(?:protocols|ws)\.test\.ts$''']
+regexTarget = "line"
+regexes = ['''sec-websocket-key['":\s]+dGhlIHNhbXBsZSBub25jZQ==''']
+
+[[allowlists]]
+description = "Synthetic lky_... keyPrefix display placeholders in unit tests"
+condition = "AND"
+paths = ['''^packages/(?:server|web)/tests/unit/.*\.test\.ts$''']
+regexTarget = "line"
+regexes = ['''keyPrefix:\s*'lky_[A-Za-z0-9]+\.\.\.'\s*,''']

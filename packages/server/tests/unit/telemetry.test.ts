@@ -218,6 +218,79 @@ describe('LiveTelemetryTracker', () => {
 		expect(afterClose.statuses.find((s) => s.bucket === '5xx')?.count).toBe(1)
 	})
 
+	test('aggregates active and completed model telemetry and multi-key owner limits', () => {
+		let nowMs = 1_700_000_000_000
+		const tracker = new LiveTelemetryTracker({
+			windowSeconds: 60,
+			bucketSeconds: 10,
+			now: () => nowMs,
+		})
+		const rateLimiter = new SlidingWindowRateLimiter(() => nowMs)
+		const tokenCache = new ManagedIdentityTokenCache({ now: () => nowMs })
+
+		const secondKey: ProxyKeyRecord = {
+			...KEY_A,
+			id: 'k2',
+			name: 'Speedo Backup',
+			rpmLimit: 30,
+			lastUsedAt: '2026-01-02T00:00:00.000Z',
+		}
+
+		tracker.openConnection({
+			id: 'c-active-model',
+			kind: 'sse',
+			owner: 'speedo',
+			routeId: 'mai',
+			requestedModel: 'mai-transcribe-2-streaming',
+			method: 'POST',
+			path: '/mai/realtime',
+			sourceIp: '127.0.0.1',
+		})
+
+		tracker.recordImmediateEvent({
+			kind: 'rest',
+			owner: 'speedo',
+			routeId: 'mai',
+			requestedModel: 'MAI-Voice-2.1',
+			responseModel: 'MAI-Voice-2.1',
+			statusCode: 200,
+			upstreamLatencyMs: 60,
+			totalMs: 75,
+		})
+		tracker.recordImmediateEvent({
+			kind: 'rest',
+			owner: 'speedo',
+			routeId: 'mai',
+			requestedModel: 'MAI-Voice-2.1',
+			statusCode: 502,
+			upstreamLatencyMs: 15,
+			totalMs: 20,
+		})
+
+		nowMs += 1_000
+		const snap = tracker.getSnapshot({
+			routes: [ROUTE_A],
+			keys: [KEY_A, secondKey],
+			rateLimiter,
+			tokenCache,
+			startedAtMs: nowMs - 10_000,
+		})
+
+		const completedModel = snap.models.find((m) => m.model === 'MAI-Voice-2.1')
+		expect(completedModel?.requests).toBe(2)
+		expect(completedModel?.errors).toBe(1)
+		expect(completedModel?.active).toBe(0)
+		expect(completedModel?.avgLatencyMs).toBe(48)
+
+		const activeOnlyModel = snap.models.find((m) => m.model === 'MAI-Transcribe-2-Streaming')
+		expect(activeOnlyModel?.active).toBe(1)
+		expect(activeOnlyModel?.requests).toBe(0)
+
+		const speedoCaller = snap.callers.find((c) => c.owner === 'speedo')
+		expect(speedoCaller?.rpmLimit).toBe(90)
+		expect(speedoCaller?.lastUsedAt).toBe('2026-01-02T00:00:00.000Z')
+	})
+
 	test('wraps streaming responses without buffering and fires onChunk/onComplete', async () => {
 		const chunks = [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5])]
 		const upstream = new Response(
