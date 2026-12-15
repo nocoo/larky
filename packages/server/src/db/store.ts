@@ -18,6 +18,7 @@ import {
 	type ProxyKeyRecord,
 	type ProxyKeyUpdateInput,
 	type UpstreamAuthProfile,
+	formatModelDisplayName,
 	normalizeCidr,
 	validateIpRuleInput,
 	validateProxyKeyInput,
@@ -833,7 +834,8 @@ export class SqliteStore {
 				[string]
 			>(
 				`SELECT
-					COALESCE(NULLIF(response_model, ''), NULLIF(requested_model, '')) AS model,
+					LOWER(COALESCE(NULLIF(response_model, ''), NULLIF(requested_model, ''))) AS model_key,
+					MAX(COALESCE(NULLIF(response_model, ''), NULLIF(requested_model, ''))) AS model,
 					route_id,
 					COUNT(*) AS total,
 					SUM(CASE WHEN status_code >= 400 THEN 1 ELSE 0 END) AS errors,
@@ -844,13 +846,13 @@ export class SqliteStore {
 				FROM audit_logs
 				WHERE timestamp >= ?
 					AND COALESCE(NULLIF(response_model, ''), NULLIF(requested_model, '')) IS NOT NULL
-				GROUP BY model, route_id
+				GROUP BY model_key, route_id
 				ORDER BY total DESC, last_seen DESC`,
 			)
 			.all(cutoff)
 
 		return rows.map((row) => ({
-			model: row.model,
+			model: formatModelDisplayName(row.model),
 			routeId: row.route_id,
 			requests24h: row.total,
 			errors24h: row.errors ?? 0,

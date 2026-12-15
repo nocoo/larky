@@ -200,8 +200,7 @@ export function createWebSocketProxyHandler(
 						if (inspected.originalModel && !data.requestedModel) {
 							data.requestedModel = inspected.originalModel
 						}
-						const effectiveModel =
-							data.mappedModel ?? inspected.originalModel ?? data.requestedModel
+						const effectiveModel = inspected.effectiveModel ?? data.requestedModel
 						if (
 							!isModelAllowed(effectiveModel, data.routeAllowedModels) ||
 							!isModelAllowed(effectiveModel, data.keyAllowedModels)

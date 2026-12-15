@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+	formatModelDisplayName,
 	isModelAllowed,
 	matchesModelPattern,
 	normalizeRoutePrefix,
@@ -195,5 +196,13 @@ describe('proxy key and IP rule validation', () => {
 			expect(validAllowed.value).toEqual(['MAI-Transcribe-2.5', 'MAI-Transcribe-2*'])
 		}
 		expect(validateAllowedModels(['bad model!']).ok).toBe(false)
+
+		expect(formatModelDisplayName('mai-transcribe-2-streaming')).toBe('MAI-Transcribe-2-Streaming')
+		expect(formatModelDisplayName('MAI-Transcribe-2.5')).toBe('MAI-Transcribe-2.5')
+		expect(formatModelDisplayName('mai-transcribe-2.5-streaming')).toBe(
+			'MAI-Transcribe-2.5-Streaming',
+		)
+		expect(formatModelDisplayName('mai-transcribe-3')).toBe('MAI-Transcribe-3')
+		expect(formatModelDisplayName('gpt-4o-mini')).toBe('gpt-4o-mini')
 	})
 })

@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.6.0 - 2026-12-15
+
+### Added
+- Admin-managed protocol-to-model mappings (`route.modelMappings` across `rest`, `sse`, `multipart`, and `websocket`) so product callers select by protocol without hardcoding model versions, while passthrough routes remain explicit for benchmarking.
+- Route-level and API key-level `allowedModels` allowlists with case-insensitive `*` wildcard matching enforced before upstream forwarding on HTTP (`403 model_not_allowed`) and WebSocket (`403` / `1008`).
+- Unified 24h **Model Breakdown** visualization in Overview, observed 24h model chips and `Protocol Mappings & Policy` display in Models & Routes, and per-key `Routes & Models` visibility in API Keys.
+
+### Fixed
+- Canonicalized `MAI-Transcribe-*` model display casing (`MAI-Transcribe-2-Streaming`, `MAI-Transcribe-2.5`, `MAI-Transcribe-2`, etc.) across SQLite 24h aggregations, Live Telemetry, and UI badges while preserving exact upstream wire deployment names.
+- Fixed byte-level multipart `definition` sniffing so large audio uploads with large `phraseList` payloads never miss `enhancedMode.model`, and added `transcription_session.update` WebSocket frame support.
+
 ## v0.5.1 - 2026-12-15
 
 ### Fixed

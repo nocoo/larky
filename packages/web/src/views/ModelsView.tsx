@@ -1,4 +1,9 @@
-import type { GatewayProtocol, GatewayRoute, ObservedModelStat } from '@larky/shared'
+import {
+	type GatewayProtocol,
+	type GatewayRoute,
+	type ObservedModelStat,
+	formatModelDisplayName,
+} from '@larky/shared'
 import { Badge } from '@nocoo/basalt/components/badge'
 import { Banner } from '@nocoo/basalt/components/banner'
 import { Button } from '@nocoo/basalt/components/button'
@@ -283,7 +288,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 											<span className="flex items-center gap-1 text-basalt-xs">
 												<span className="text-basalt-muted-foreground">→</span>
 												<Code className="max-w-36 truncate" title={target}>
-													{target}
+													{formatModelDisplayName(target)}
 												</Code>
 											</span>
 										) : (

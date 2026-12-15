@@ -236,13 +236,20 @@ export function inspectAndRewriteJsonModel(
 
 	if (mode === 'ws') {
 		const eventType = typeof parsed.type === 'string' ? parsed.type : ''
-		if (eventType === 'session.update' && isPlainRecord(parsed.session)) {
+		if (
+			(eventType === 'session.update' || eventType === 'transcription_session.update') &&
+			isPlainRecord(parsed.session)
+		) {
 			const session = parsed.session
 			const audio = isPlainRecord(session.audio) ? session.audio : null
 			const input = audio && isPlainRecord(audio.input) ? audio.input : null
 			const transcription = input && isPlainRecord(input.transcription) ? input.transcription : null
+			const legacyTranscription = isPlainRecord(session.input_audio_transcription)
+				? session.input_audio_transcription
+				: null
 			const rawOriginal =
 				(typeof transcription?.model === 'string' ? transcription.model : null) ??
+				(typeof legacyTranscription?.model === 'string' ? legacyTranscription.model : null) ??
 				(typeof session.model === 'string' ? session.model : null) ??
 				(typeof parsed.model === 'string' ? parsed.model : null)
 			const originalModel = normalizeModelName(rawOriginal)
@@ -261,8 +268,12 @@ export function inspectAndRewriteJsonModel(
 
 			if (transcription) {
 				transcription.model = targetModel
+			} else if (legacyTranscription) {
+				legacyTranscription.model = targetModel
 			} else if (input) {
 				input.transcription = { model: targetModel }
+			} else if (eventType === 'transcription_session.update') {
+				session.input_audio_transcription = { model: targetModel }
 			} else {
 				session.model = targetModel
 			}
@@ -426,7 +437,7 @@ export function inspectAndRewriteMultipartModel(
 		if (isDefinition) {
 			const res = inspectAndRewriteJsonModel(rawPartText, targetModel, 'definition')
 			originalModel = res.originalModel
-			if (targetModel && res.rewritten) {
+			if (res.rewritten) {
 				outChunks.push(buf.subarray(lastCopied, bodyStart))
 				outChunks.push(Buffer.from(res.text, 'utf8'))
 				lastCopied = bodyEnd

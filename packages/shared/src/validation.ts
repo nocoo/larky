@@ -20,6 +20,27 @@ const MODEL_PATTERN_RE = /^[A-Za-z0-9._:@/*-]{1,120}$/
 const VALID_PROTOCOLS = new Set<GatewayProtocol>(['rest', 'sse', 'multipart', 'websocket'])
 const VALID_HEADER_MODES = new Set(['api-key', 'authorization_bearer', 'x-goog-api-key'])
 
+export function formatModelDisplayName(raw: string | null | undefined): string {
+	const cleaned = raw?.trim() ?? ''
+	if (!cleaned) return ''
+	if (/^mai-transcribe(?:-|$)/i.test(cleaned)) {
+		const rest = cleaned.slice('mai-transcribe'.length)
+		if (!rest) return 'MAI-Transcribe'
+		const formattedRest = rest
+			.split('-')
+			.map((segment) => {
+				if (!segment) return ''
+				if (/^[a-z]/i.test(segment)) {
+					return `${segment.charAt(0).toUpperCase()}${segment.slice(1).toLowerCase()}`
+				}
+				return segment
+			})
+			.join('-')
+		return `MAI-Transcribe${formattedRest}`
+	}
+	return cleaned
+}
+
 export function matchesModelPattern(model: string, pattern: string): boolean {
 	const m = model.trim().toLowerCase()
 	const p = pattern.trim().toLowerCase()

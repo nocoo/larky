@@ -1,12 +1,13 @@
-import type {
-	ActiveConnectionKind,
-	ActiveConnectionSnapshot,
-	AdminLiveTelemetryResponse,
-	CallerTrafficStat,
-	ModelTrafficStat,
-	RouteTrafficStat,
-	StatusTrafficStat,
-	TelemetryTimeBucket,
+import {
+	type ActiveConnectionKind,
+	type ActiveConnectionSnapshot,
+	type AdminLiveTelemetryResponse,
+	type CallerTrafficStat,
+	type ModelTrafficStat,
+	type RouteTrafficStat,
+	type StatusTrafficStat,
+	type TelemetryTimeBucket,
+	formatModelDisplayName,
 } from '@larky/shared'
 
 export type ConnectionFilter = 'all' | 'websocket' | 'http'
@@ -59,9 +60,9 @@ export function formatResolvedModel(
 	requestedModel?: string | null,
 	responseModel?: string | null,
 ): string | null {
-	const req = requestedModel?.trim() || null
-	const res = responseModel?.trim() || null
-	if (req && res && req !== res) return `${req} → ${res}`
+	const req = formatModelDisplayName(requestedModel) || null
+	const res = formatModelDisplayName(responseModel) || null
+	if (req && res && req.toLowerCase() !== res.toLowerCase()) return `${req} → ${res}`
 	return res ?? req
 }
 
@@ -526,7 +527,7 @@ export function computeTopologyModel(snapshot: AdminLiveTelemetryResponse): {
 	>()
 	for (const conn of snapshot.activeConnections) {
 		const targetId = useModels
-			? conn.responseModel || conn.requestedModel || conn.routeId
+			? formatModelDisplayName(conn.responseModel || conn.requestedModel) || conn.routeId
 			: conn.routeId
 		const key = `${conn.owner}::${targetId}`
 		const prev = linkMap.get(key) ?? {

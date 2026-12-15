@@ -1,17 +1,18 @@
-import type {
-	ActiveConnectionKind,
-	ActiveConnectionSnapshot,
-	ActiveConnectionState,
-	AdminLiveTelemetryResponse,
-	AuditLogEntry,
-	CallerTrafficStat,
-	GatewayRoute,
-	ModelTrafficStat,
-	ProtocolTrafficStat,
-	ProxyKeyRecord,
-	RouteTrafficStat,
-	StatusTrafficStat,
-	TelemetryTimeBucket,
+import {
+	type ActiveConnectionKind,
+	type ActiveConnectionSnapshot,
+	type ActiveConnectionState,
+	type AdminLiveTelemetryResponse,
+	type AuditLogEntry,
+	type CallerTrafficStat,
+	type GatewayRoute,
+	type ModelTrafficStat,
+	type ProtocolTrafficStat,
+	type ProxyKeyRecord,
+	type RouteTrafficStat,
+	type StatusTrafficStat,
+	type TelemetryTimeBucket,
+	formatModelDisplayName,
 } from '@larky/shared'
 import type { SlidingWindowRateLimiter } from './gateway/auth-guard.ts'
 import { createChunkModelSniffer } from './gateway/model-inspector.ts'
@@ -467,7 +468,8 @@ export class LiveTelemetryTracker {
 
 			activeByRoute.set(conn.routeId, (activeByRoute.get(conn.routeId) ?? 0) + 1)
 			activeByOwner.set(conn.owner, (activeByOwner.get(conn.owner) ?? 0) + 1)
-			const resolvedModel = conn.responseModel || conn.requestedModel
+			const rawModel = conn.responseModel || conn.requestedModel
+			const resolvedModel = rawModel ? formatModelDisplayName(rawModel) : null
 			if (resolvedModel) {
 				const prev = activeByModel.get(resolvedModel) ?? { count: 0, routeId: conn.routeId }
 				prev.count++
@@ -588,7 +590,8 @@ export class LiveTelemetryTracker {
 				routeAgg.set(ev.routeId, prev)
 			}
 
-			const resolvedModel = ev.responseModel || ev.requestedModel
+			const rawModel = ev.responseModel || ev.requestedModel
+			const resolvedModel = rawModel ? formatModelDisplayName(rawModel) : null
 			if (resolvedModel) {
 				const prev = modelAgg.get(resolvedModel) ?? {
 					routeId: ev.routeId,

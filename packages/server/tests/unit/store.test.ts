@@ -180,7 +180,7 @@ describe('SqliteStore', () => {
 		expect(observed[0]?.requests24h).toBe(2)
 		expect(observed[0]?.errors24h).toBe(1)
 		expect(observed[0]?.httpRequests24h).toBe(2)
-		expect(observed[1]?.model).toBe('mai-transcribe-2-streaming')
+		expect(observed[1]?.model).toBe('MAI-Transcribe-2-Streaming')
 		expect(observed[1]?.wsRequests24h).toBe(1)
 	})
 

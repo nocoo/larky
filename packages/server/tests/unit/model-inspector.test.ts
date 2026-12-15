@@ -277,6 +277,19 @@ describe('model-inspector', () => {
 			).rewritten,
 		).toBe(false)
 		expect(
+			inspectAndRewriteJsonModel(
+				JSON.stringify({
+					type: 'transcription_session.update',
+					session: {
+						input_audio_format: 'pcm16',
+					},
+				}),
+				'mai-transcribe-2-streaming',
+				'ws',
+			).rewritten,
+		).toBe(true)
+
+		expect(
 			inspectAndRewriteJsonModel(JSON.stringify({ type: 'input_audio_buffer.commit' }), 'm2', 'ws')
 				.isModelControlFrame,
 		).toBe(false)
