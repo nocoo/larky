@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+
 import { openUpstreamWebSocket } from '../../src/gateway/ws-proxy.ts'
-import { type LarkyServerHandle, createLarkyServer } from '../../src/server.ts'
+import { createLarkyServer, type LarkyServerHandle } from '../../src/server.ts'
 
 describe('Gateway WebSocket bidirectional bridge integration', () => {
 	let upstream: ReturnType<typeof Bun.serve>

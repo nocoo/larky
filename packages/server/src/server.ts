@@ -1,15 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
+
 import { isModelAllowed } from '@larky/shared'
 import type { Server } from 'bun'
+
 import rootPkg from '../../../package.json'
 import { handleAdminRequest } from './admin/api.ts'
 import { AdminAuthManager } from './admin/auth.ts'
 import {
 	type EntraJwks,
-	type GraphPhotoFetcher,
 	fetchEntraGraphPhoto,
+	type GraphPhotoFetcher,
 	loadEntraConfig,
 } from './admin/entra.ts'
 import { HexlyProjectIdentityCache, resolveHexlyApiBase } from './admin/project-identity.ts'
@@ -17,12 +19,12 @@ import { AuditLogger } from './audit.ts'
 import type { AzureBlobSqliteSync } from './db/blob-sync.ts'
 import { SqliteStore } from './db/store.ts'
 import {
-	type GatewayAuthResult,
-	SlidingWindowRateLimiter,
 	authorizeGatewayRequest,
 	classifyRequestProtocolFromMeta,
+	type GatewayAuthResult,
 	isJsonStreamPayload,
 	isProtocolAllowed,
+	SlidingWindowRateLimiter,
 } from './gateway/auth-guard.ts'
 import { MissingUpstreamSecretError, resolveUpstreamCredential } from './gateway/credentials.ts'
 import { extractClientIp, extractInboundApiKey } from './gateway/headers.ts'
@@ -36,10 +38,10 @@ import {
 import { extractModelFromRequestMeta, rewriteQueryModel } from './gateway/model-inspector.ts'
 import { buildUpstreamUrl } from './gateway/router.ts'
 import { ManagedIdentityTokenCache, type TokenFetcher } from './gateway/token-cache.ts'
-import { type WsSessionData, createWebSocketProxyHandler } from './gateway/ws-proxy.ts'
+import { createWebSocketProxyHandler, type WsSessionData } from './gateway/ws-proxy.ts'
 import {
-	LiveTelemetryTracker,
 	classifyResponseHttpKind,
+	LiveTelemetryTracker,
 	wrapResponseStreamForTelemetry,
 } from './telemetry.ts'
 

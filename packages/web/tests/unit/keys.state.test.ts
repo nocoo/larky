@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+
 import type { ProxyKeyRecord } from '@larky/shared'
+
 import {
 	buildClientSnippets,
 	buildKeyInputFromDraft,

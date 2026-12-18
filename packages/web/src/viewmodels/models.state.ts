@@ -3,8 +3,8 @@ import {
 	type GatewayRoute,
 	type GatewayRouteInput,
 	type ProtocolModelMappings,
-	type ValidationResult,
 	validateRouteInput,
+	type ValidationResult,
 } from '@larky/shared'
 
 export type RouteAuthFilter = 'all' | 'entra_mi' | 'upstream_key' | 'disabled'

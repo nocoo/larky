@@ -1,3 +1,18 @@
+[fmt]
+ignorePatterns = ["**/*.md", "**/*.toml", "**/*.yml", "**/*.yaml", "bun.lock"]
+useTabs = true
+printWidth = 100
+singleQuote = true
+semi = false
+sortImports = true
+
+[lint]
+ignorePatterns = ["bun.lock", "data/**", "coverage/**", "dist/**", "packages/web/dist/**"]
+
+[lint.rules]
+"bun:test/no-focused-tests" = "error"
+"bun:test/no-disabled-tests" = "error"
+
 [test]
 coverageSkipTestFiles = true
 coverageReporter = ["text", "lcov"]

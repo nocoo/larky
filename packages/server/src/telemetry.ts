@@ -5,6 +5,7 @@ import {
 	type AdminLiveTelemetryResponse,
 	type AuditLogEntry,
 	type CallerTrafficStat,
+	formatModelDisplayName,
 	type GatewayRoute,
 	type ModelTrafficStat,
 	type ProtocolTrafficStat,
@@ -12,8 +13,8 @@ import {
 	type RouteTrafficStat,
 	type StatusTrafficStat,
 	type TelemetryTimeBucket,
-	formatModelDisplayName,
 } from '@larky/shared'
+
 import type { SlidingWindowRateLimiter } from './gateway/auth-guard.ts'
 import { createChunkModelSniffer } from './gateway/model-inspector.ts'
 import type { ManagedIdentityTokenCache } from './gateway/token-cache.ts'

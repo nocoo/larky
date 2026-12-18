@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
+
 import {
-	ManagedIdentityTokenCache,
 	createManagedIdentityFetcher,
+	ManagedIdentityTokenCache,
 } from '../../src/gateway/token-cache.ts'
 
 describe('ManagedIdentityTokenCache', () => {

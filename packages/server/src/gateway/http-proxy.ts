@@ -1,5 +1,6 @@
 import { type GatewayRoute, isModelAllowed } from '@larky/shared'
-import { type OutboundCredential, buildOutboundHeaders, filterResponseHeaders } from './headers.ts'
+
+import { buildOutboundHeaders, filterResponseHeaders, type OutboundCredential } from './headers.ts'
 import {
 	createChunkModelSniffer,
 	extractModelFromResponseHeaders,

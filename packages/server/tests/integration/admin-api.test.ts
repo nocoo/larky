@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
 import type {
 	AdminAuthStatus,
 	AdminLiveTelemetryResponse,
@@ -13,7 +14,8 @@ import type {
 	ProxyKeyCreateResult,
 	ProxyKeyRecord,
 } from '@larky/shared'
-import { type LarkyServerHandle, createLarkyServer } from '../../src/server.ts'
+
+import { createLarkyServer, type LarkyServerHandle } from '../../src/server.ts'
 
 describe('Admin REST API & Live Gateway Hot-Reload integration', () => {
 	let upstream: ReturnType<typeof Bun.serve>

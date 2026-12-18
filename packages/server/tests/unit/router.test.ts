@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+
 import type { GatewayRoute } from '@larky/shared'
+
 import { buildUpstreamUrl, matchRoute } from '../../src/gateway/router.ts'
 
 function makeRoute(overrides: Partial<GatewayRoute>): GatewayRoute {

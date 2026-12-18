@@ -7,20 +7,20 @@ import type {
 } from '@larky/shared'
 import { Badge } from '@nocoo/basalt/components/badge'
 import {
+	chart,
 	CHART_TYPE,
+	chartAxis,
 	ChartFrame,
 	ChartLegend,
 	ChartTooltip,
 	ChartTooltipDivider,
 	ChartTooltipRow,
-	chart,
-	chartAxis,
 	withAlpha,
 } from '@nocoo/basalt/components/chart'
 import { Code } from '@nocoo/basalt/components/code'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+
 import {
-	type TimelineChartMode,
 	computeBandwidthChartGeometry,
 	computeDonutSegments,
 	computeStatusDistribution,
@@ -29,6 +29,7 @@ import {
 	formatBucketClock,
 	formatBytes,
 	protocolLabel,
+	type TimelineChartMode,
 } from '../viewmodels/live.state.ts'
 import { CallerRichIdentity } from './CallerIdentity.tsx'
 import { LarkyLogo } from './LarkyLogo.tsx'
@@ -546,11 +547,7 @@ export function TrafficTimelineChart({
 	)
 }
 
-export function ProtocolMixDonut({
-	protocols,
-}: {
-	protocols: readonly ProtocolTrafficStat[]
-}) {
+export function ProtocolMixDonut({ protocols }: { protocols: readonly ProtocolTrafficStat[] }) {
 	const [hoveredId, setHoveredId] = useState<string | null>(null)
 	const radius = 44
 
@@ -648,11 +645,7 @@ export function ProtocolMixDonut({
 	)
 }
 
-export function StatusMixBar({
-	statuses,
-}: {
-	statuses: readonly StatusTrafficStat[]
-}) {
+export function StatusMixBar({ statuses }: { statuses: readonly StatusTrafficStat[] }) {
 	const dist = useMemo(() => computeStatusDistribution(statuses), [statuses])
 
 	return (
@@ -700,11 +693,7 @@ export function StatusMixBar({
 	)
 }
 
-export function LiveTopologyMap({
-	snapshot,
-}: {
-	snapshot: AdminLiveTelemetryResponse
-}) {
+export function LiveTopologyMap({ snapshot }: { snapshot: AdminLiveTelemetryResponse }) {
 	const topo = useMemo(() => computeTopologyModel(snapshot), [snapshot])
 	const callers = topo.callers
 	const routes = topo.routes

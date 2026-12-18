@@ -28,9 +28,9 @@ Universal Azure AI identity-translating reverse proxy (`Bun.serve` + `bun:sqlite
 
 | Slot | Command | Notes |
 | --- | --- | --- |
-| S1 Types | `bun run typecheck` | `tsc --noEmit` across all workspaces |
-| S2 Lint | `bun run lint` | `biome check --error-on-warnings .` (0 errors, 0 warnings) |
+| S1 Types | `bun run typecheck` | `bun check --no-script` (Bun 1.5 native TS 7.0) across all workspaces |
+| S2 Lint / Format | `bun run lint` / `bun run format` | `bun lint --no-script --max-warnings=0` and `bun fmt --check --no-script` |
 | B1 Build | `bun run build` | `vite build` -> `packages/web/dist` |
-| L1 Unit | `bun run test:unit` | `bun test` with `bunfig.toml` thresholds (`lines >= 90%`, `functions >= 85%`) |
+| L1 Unit | `bun run test:unit` | `bun test` with `bunfig.toml` thresholds (`lines >= 90%`, `functions >= 85%`) and LCOV aggregate gate (`>= 90%` lines & functions) |
 | L3 Integration | `bun run test:integration` | Real `Bun.serve` HTTP/SSE/Multipart/WS proxy + Admin API + SQLite hot-reload |
-| Combined Check | `bun run check` | S2 + S1 |
+| Combined Check | `bun run check` | S2 (lint + format) + S1 |

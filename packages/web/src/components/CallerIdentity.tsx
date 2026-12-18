@@ -2,6 +2,7 @@ import type { CallerProjectIdentity } from '@larky/shared'
 import { Badge } from '@nocoo/basalt/components/badge'
 import { BookOpen, Box, ExternalLink, Globe } from '@nocoo/basalt/icons'
 import { useEffect, useState } from 'react'
+
 import {
 	cachedCallerProject,
 	loadCallerProject,
@@ -110,13 +111,7 @@ export function CallerProjectLinks({ project }: { project: CallerProjectIdentity
 	)
 }
 
-export function CallerBadge({
-	owner,
-	size = 18,
-}: {
-	owner: string
-	size?: number
-}) {
+export function CallerBadge({ owner, size = 18 }: { owner: string; size?: number }) {
 	const project = useCallerProject(owner)
 	const tooltip = project
 		? `${project.title}${project.description ? ` · ${project.description}` : ''}`

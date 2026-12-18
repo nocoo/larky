@@ -1,4 +1,5 @@
 import type { AuditLogEntry } from '@larky/shared'
+
 import type { SqliteStore } from './db/store.ts'
 
 export interface AuditEventInput {

@@ -2,8 +2,8 @@ import {
 	type IpRule,
 	type IpRuleInput,
 	type IpRuleMode,
-	type ValidationResult,
 	validateIpRuleInput,
+	type ValidationResult,
 } from '@larky/shared'
 
 export type IpModeFilter = 'all' | IpRuleMode

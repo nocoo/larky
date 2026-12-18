@@ -3,8 +3,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
 import { openUpstreamWebSocket } from '../../src/gateway/ws-proxy.ts'
-import { type LarkyServerHandle, createLarkyServer } from '../../src/server.ts'
+import { createLarkyServer, type LarkyServerHandle } from '../../src/server.ts'
 
 describe('Gateway route protocol allowlist enforcement (LARKY-001)', () => {
 	let tmpDir: string

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+
 import { AuditLogger } from '../../src/audit.ts'
 import { SqliteStore } from '../../src/db/store.ts'
 

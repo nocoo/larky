@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
+
 import type { GatewayProtocol, GatewayRoute, IpRule, ProxyKeyRecord } from '@larky/shared'
+
 import {
-	SlidingWindowRateLimiter,
 	authorizeGatewayRequest,
 	classifyRequestProtocolFromMeta,
 	generateProxyApiKey,
@@ -9,6 +10,7 @@ import {
 	isJsonStreamPayload,
 	isProtocolAllowed,
 	isWebSocketUpgrade,
+	SlidingWindowRateLimiter,
 	verifyProxyKey,
 } from '../../src/gateway/auth-guard.ts'
 

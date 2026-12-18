@@ -1,8 +1,8 @@
 import {
+	formatModelDisplayName,
 	type GatewayProtocol,
 	type GatewayRoute,
 	type ObservedModelStat,
-	formatModelDisplayName,
 } from '@larky/shared'
 import { Badge } from '@nocoo/basalt/components/badge'
 import { Banner } from '@nocoo/basalt/components/banner'
@@ -41,16 +41,17 @@ import { Textarea } from '@nocoo/basalt/components/textarea'
 import { toast } from '@nocoo/basalt/components/toast'
 import { Pencil, Plus, Search, Trash2, X } from '@nocoo/basalt/icons'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+
 import { RowActions } from '../components/RowActions.tsx'
 import { createRoute, deleteRoute, fetchRoutes, updateRoute } from '../services/admin-api.ts'
 import {
-	type RouteAuthFilter,
-	type RouteDraft,
 	buildRouteInputFromDraft,
 	createEmptyRouteDraft,
 	describeAuthSummary,
 	filterRoutes,
 	formatProtocolShortLabel,
+	type RouteAuthFilter,
+	type RouteDraft,
 	routeToDraft,
 } from '../viewmodels/models.state.ts'
 

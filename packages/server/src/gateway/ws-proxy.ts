@@ -1,5 +1,6 @@
 import { isModelAllowed } from '@larky/shared'
 import type { ServerWebSocket, WebSocketHandler } from 'bun'
+
 import type { AuditLogger } from '../audit.ts'
 import type { LiveTelemetryTracker } from '../telemetry.ts'
 import { extractModelFromText, inspectAndRewriteJsonModel } from './model-inspector.ts'
@@ -26,7 +27,7 @@ export interface WsSessionData {
 	startedAt: number
 	upstreamLatencyMs: number
 	upstreamSocket: WebSocket | null
-	pendingFrames: Array<string | Uint8Array>
+	pendingFrames: Array<string | Uint8Array<ArrayBuffer>>
 	logged: boolean
 }
 
@@ -240,7 +241,7 @@ export function createWebSocketProxyHandler(
 				}
 			}
 
-			const frame: string | Uint8Array =
+			const frame: string | Uint8Array<ArrayBuffer> =
 				outboundText !== null ? outboundText : new Uint8Array(message as Buffer)
 			const bytesIn =
 				outboundText !== null

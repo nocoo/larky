@@ -26,6 +26,7 @@ import { ThemeToggle } from '@nocoo/basalt/components/theme-toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import { Activity, Cpu, KeyRound, LayoutDashboard, Radio, ShieldCheck } from '@nocoo/basalt/icons'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+
 import {
 	type AdminBreadcrumbItem,
 	type AdminRoute,

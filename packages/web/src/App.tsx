@@ -1,20 +1,21 @@
 import type { AdminAuthStatus, AdminOverviewResponse } from '@larky/shared'
 import { LoadingScreen } from '@nocoo/basalt/components/loading-screen'
-import { Toaster, toast } from '@nocoo/basalt/components/toast'
+import { toast, Toaster } from '@nocoo/basalt/components/toast'
 import { TooltipProvider } from '@nocoo/basalt/components/tooltip'
 import { AccentProvider } from '@nocoo/basalt/providers/accent'
 import { type LinkComponent, LinkProvider } from '@nocoo/basalt/providers/link'
 import { ThemeProvider } from '@nocoo/basalt/providers/theme'
 import {
 	type AnchorHTMLAttributes,
-	Suspense,
 	lazy,
+	Suspense,
 	useCallback,
 	useEffect,
 	useMemo,
 	useRef,
 	useState,
 } from 'react'
+
 import rootPkg from '../../../package.json'
 import { AppFrame } from './components/AppFrame.tsx'
 import { LarkyLogo } from './components/LarkyLogo.tsx'

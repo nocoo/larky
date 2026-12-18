@@ -3,13 +3,15 @@
 	"version": "0.7.3",
 	"private": true,
 	"type": "module",
-	"packageManager": "bun@1.4.0",
-	"workspaces": ["packages/*"],
+	"packageManager": "bun@1.5.0",
+	"workspaces": [
+		"packages/*"
+	],
 	"scripts": {
-		"typecheck": "tsc --noEmit",
-		"lint": "biome check --error-on-warnings .",
-		"format": "biome check --write .",
-		"check": "biome check --error-on-warnings . && tsc --noEmit",
+		"typecheck": "bun check --no-script",
+		"lint": "bun lint --no-script --max-warnings=0",
+		"format": "bun fmt --check --no-script",
+		"check": "bun lint --no-script --max-warnings=0 && bun fmt --check --no-script && bun check --no-script",
 		"dev": "bun run scripts/dev.ts",
 		"dev:server": "bun --watch packages/server/src/main.ts",
 		"dev:web": "bun run --cwd packages/web dev",
@@ -24,8 +26,6 @@
 		"azure:deploy": "bun run scripts/deploy-azure.ts deploy"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "1.9.4",
-		"@types/bun": "^1.2.4",
-		"typescript": "^5.8.2"
+		"@types/bun": "^1.2.4"
 	}
 }

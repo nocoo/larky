@@ -243,7 +243,7 @@ export function createChunkModelSniffer(
 		// Multipart uploads can carry large binary audio before or after the small JSON `definition` / `model` part.
 		// Search raw bytes for field markers at native speed so huge audio or phraseList chunks never miss the model.
 		const buf = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)
-		let piece = ''
+		let piece: string
 		if (buf.byteLength <= MAX_MULTIPART_SCAN_WINDOW) {
 			piece = decoder.decode(buf, { stream: false })
 		} else {

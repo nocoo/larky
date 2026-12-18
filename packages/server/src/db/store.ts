@@ -2,8 +2,10 @@ import { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
+
 import {
 	type AuditLogEntry,
+	formatModelDisplayName,
 	type GatewayProtocol,
 	type GatewayRoute,
 	type GatewayRouteInput,
@@ -11,6 +13,7 @@ import {
 	type IpRule,
 	type IpRuleInput,
 	type IpRuleMode,
+	normalizeCidr,
 	type ObservedModelStat,
 	type ProtocolModelMappings,
 	type ProxyKeyCreateInput,
@@ -18,12 +21,11 @@ import {
 	type ProxyKeyRecord,
 	type ProxyKeyUpdateInput,
 	type UpstreamAuthProfile,
-	formatModelDisplayName,
-	normalizeCidr,
 	validateIpRuleInput,
 	validateProxyKeyInput,
 	validateRouteInput,
 } from '@larky/shared'
+
 import { generateProxyApiKey } from '../gateway/auth-guard.ts'
 import { SCHEMA_SQL } from './schema.ts'
 

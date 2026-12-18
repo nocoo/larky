@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test'
+
 import type { AuditLogEntry, GatewayRoute, ProxyKeyRecord } from '@larky/shared'
+
 import { SlidingWindowRateLimiter } from '../../src/gateway/auth-guard.ts'
 import { ManagedIdentityTokenCache } from '../../src/gateway/token-cache.ts'
 import {
-	LiveTelemetryTracker,
 	classifyInboundHttpKind,
 	classifyResponseHttpKind,
+	LiveTelemetryTracker,
 	percentile,
 	wrapResponseStreamForTelemetry,
 } from '../../src/telemetry.ts'

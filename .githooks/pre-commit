@@ -1,0 +1,30 @@
+#!/usr/bin/env sh
+set -eu
+
+bun fmt --staged --no-script
+bun lint --staged --no-script --max-warnings=0
+
+repo_root="$(git rev-parse --show-toplevel)"
+snap="$(mktemp -d "${TMPDIR:-/tmp}/larky-pre-commit.XXXXXX")"
+trap 'rm -rf "$snap"' EXIT INT TERM
+
+git checkout-index --all --prefix="$snap/"
+
+if [ -d "$repo_root/node_modules" ]; then
+	ln -s "$repo_root/node_modules" "$snap/node_modules"
+fi
+
+for pkg_nm in "$repo_root"/packages/*/node_modules; do
+	if [ -d "$pkg_nm" ]; then
+		pkg_dir="$(basename "$(dirname "$pkg_nm")")"
+		if [ -d "$snap/packages/$pkg_dir" ]; then
+			ln -s "$pkg_nm" "$snap/packages/$pkg_dir/node_modules"
+		fi
+	fi
+done
+
+bun check --no-script --cwd "$snap"
+
+if command -v gitleaks >/dev/null 2>&1; then
+	gitleaks git --staged --no-banner --redact
+fi

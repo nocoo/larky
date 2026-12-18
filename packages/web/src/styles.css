@@ -1,6 +1,6 @@
-@import "@nocoo/basalt/fonts.css";
-@import "@nocoo/basalt/styles";
-@import "tailwindcss";
+@import '@nocoo/basalt/fonts.css';
+@import '@nocoo/basalt/styles';
+@import 'tailwindcss';
 
 @layer base {
 	html,

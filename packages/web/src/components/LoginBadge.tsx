@@ -6,6 +6,7 @@ import {
 } from '@nocoo/basalt/components/login-badge'
 import { ThemeToggle } from '@nocoo/basalt/components/theme-toggle'
 import { useEffect, useState } from 'react'
+
 import { startEntraLogin } from '../services/entra-msal.ts'
 import { LarkyLogo } from './LarkyLogo.tsx'
 

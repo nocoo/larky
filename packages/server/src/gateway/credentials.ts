@@ -1,4 +1,5 @@
 import type { UpstreamAuthProfile } from '@larky/shared'
+
 import type { OutboundCredential } from './headers.ts'
 import type { ManagedIdentityTokenCache } from './token-cache.ts'
 

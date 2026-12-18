@@ -3,11 +3,11 @@ import {
 	type ActiveConnectionSnapshot,
 	type AdminLiveTelemetryResponse,
 	type CallerTrafficStat,
+	formatModelDisplayName,
 	type ModelTrafficStat,
 	type RouteTrafficStat,
 	type StatusTrafficStat,
 	type TelemetryTimeBucket,
-	formatModelDisplayName,
 } from '@larky/shared'
 
 export type ConnectionFilter = 'all' | 'websocket' | 'http'
@@ -135,7 +135,6 @@ export function computeTimelineChartGeometry(
 	const bars: TimelineBarGeometry[] = series.map((bucket, index) => {
 		const centerX = plotLeft + index * slotW + slotW / 2
 		const x = centerX - barW / 2
-		const okCount = Math.max(0, bucket.requests - bucket.errors)
 		const totalH = (bucket.requests / maxRequests) * plotHeight
 		const errH = (bucket.errors / maxRequests) * plotHeight
 		const okH = Math.max(0, totalH - errH)

@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
+
 import type { ManagedIdentityTokenCache } from '../gateway/token-cache.ts'
 import type { SqliteStore } from './store.ts'
 

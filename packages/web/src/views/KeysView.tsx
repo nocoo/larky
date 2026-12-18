@@ -29,6 +29,7 @@ import { Textarea } from '@nocoo/basalt/components/textarea'
 import { toast } from '@nocoo/basalt/components/toast'
 import { Pencil, Plus, RefreshCw, Search, Trash2, X } from '@nocoo/basalt/icons'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+
 import { CallerRichIdentity } from '../components/CallerIdentity.tsx'
 import { RowActions } from '../components/RowActions.tsx'
 import {
@@ -40,14 +41,14 @@ import {
 	updateKey,
 } from '../services/admin-api.ts'
 import {
-	type KeyDraft,
-	type KeyStatusFilter,
 	buildClientSnippets,
 	buildKeyInputFromDraft,
 	createEmptyKeyDraft,
 	filterKeys,
 	formatRelativeTime,
 	getKeyStatus,
+	type KeyDraft,
+	type KeyStatusFilter,
 	keyToDraft,
 } from '../viewmodels/keys.state.ts'
 

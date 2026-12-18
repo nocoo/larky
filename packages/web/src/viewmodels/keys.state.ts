@@ -1,8 +1,8 @@
 import {
 	type ProxyKeyCreateInput,
 	type ProxyKeyRecord,
-	type ValidationResult,
 	validateProxyKeyInput,
+	type ValidationResult,
 } from '@larky/shared'
 
 export type KeyStatus = 'active' | 'disabled' | 'expired'
