@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.7.1 - 2026-12-18
+
+### Fixed
+- Enforce route protocol allowlists in gateway (`auth-guard`, `http-proxy`, and server routing).
+
+### Changed
+- Adopt `@nocoo/basalt` `LoginBadge` component in web UI.
+- Add `system1-quality` CI pipeline (`quality-slots.yml`, `pipeline.yml`, `.gitleaks.toml`) and telemetry unit tests.
+
 ## v0.7.0 - 2026-12-15
 
 ### Added
