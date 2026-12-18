@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.2 - 2026-12-18
+
+### Changed
+- Simplify login badge card to minimal Basalt spec.
+
 ## v0.7.1 - 2026-12-18
 
 ### Fixed
