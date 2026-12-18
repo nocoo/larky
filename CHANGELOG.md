@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.3 - 2026-12-19
+
+### Changed
+- Bump `nocoo/base-ci` from `v2026.26` to `v2026.27` and CI `NODE_VERSION` to `26.15.1` (CVE-2026-143945).
+
 ## v0.7.2 - 2026-12-18
 
 ### Changed
