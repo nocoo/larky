@@ -61,22 +61,16 @@ export function LoginBadge({
 				statusTone={hasEntra ? 'success' : 'warning'}
 			>
 				{hasEntra ? (
-					<>
-						<LoginProviderButton
-							provider="microsoft"
-							loading={entraPending}
-							onClick={() => void handleEntraSignIn()}
-						>
-							Sign in with Microsoft
-						</LoginProviderButton>
-						<p className="text-center text-basalt-xs text-basalt-muted-foreground">
-							Authorized Microsoft Entra principals only.
-						</p>
-					</>
+					<LoginProviderButton
+						provider="microsoft"
+						loading={entraPending}
+						onClick={() => void handleEntraSignIn()}
+					>
+						Sign in with Microsoft
+					</LoginProviderButton>
 				) : (
 					<p className="text-center text-basalt-xs text-basalt-muted-foreground">
-						Browser sign-in requires Microsoft Entra ID. Configure Entra settings or use Bearer
-						token API access.
+						Configure Microsoft Entra ID or use Bearer token API access.
 					</p>
 				)}
 			</BasaltLoginBadge>
