@@ -8,6 +8,7 @@
   - `AcrPull` on `<LARKY_AZ_ACR>`
   - `Storage Blob Data Contributor` on `<LARKY_AZ_STORAGE_ACCOUNT>` (Entra-only, `allowSharedKeyAccess: false`)
   - `Cognitive Services User` on `<LARKY_FOUNDRY_RESOURCE_ID>`
+- **Runtime Image**: Compiled single binary (`bun build --compile --aot --trim`) on `gcr.io/distroless/cc-debian13:nonroot` (UID `65532`, Debian 13 / GLIBC 2.41 matching `oven/bun:1.5.0-slim`). Static Admin Console assets are served from `/app/web-dist` (`LARKY_STATIC_DIR=/app/web-dist`). Distroless omits `sh`, `bun`, and in-container `HEALTHCHECK`; rely on external HTTP probes on `/healthz` (`Startup`/`Liveness`/`Readiness`). On local Apple `container`, `container volume create` initializes ext4 volumes as `root:root`, so `chown -R 65532:65532 /data` before running with nonroot UID `65532`.
 - **SQLite Persistence**: Local WAL SQLite (`/data/larky.db`) synced atomically via `VACUUM INTO` to a private Azure Blob (`https://<storage>.blob.core.windows.net/<container>/larky.db`) using Managed Identity (`https://storage.azure.com/.default`). Complies with Entra-only storage policies (zero shared keys) and avoids SMB locking.
 - **Dashboard Auth**: Microsoft Entra ID SPA (`AUTH_MICROSOFT_ENTRA_ID_ID` + `AUTH_MICROSOFT_ENTRA_ID_TENANT_ID`), browser MSAL.js PKCE + server JWKS verification + OID/email allowlist.
 

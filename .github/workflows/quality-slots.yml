@@ -241,7 +241,8 @@ jobs:
             --publish 127.0.0.1:17071:8080 \
             --volume "${volume}:/data" \
             "larky-ci:${GITHUB_SHA}"
-          docker exec "$container" sh -c 'test ! -d /app/.git && test ! -f /app/.env'
+          container_fs="$(docker export "$container" | tar -t)"
+          ! grep -Eq '^app/(\.git(/|$)|\.env$)' <<<"$container_fs"
           for attempt in $(seq 1 30); do
             if health_body=$(curl --fail --silent --show-error http://127.0.0.1:17071/healthz 2>/dev/null) \
               && grep -q '"status":"ok"' <<<"$health_body" \

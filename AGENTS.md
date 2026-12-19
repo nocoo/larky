@@ -11,7 +11,7 @@ Universal Azure AI identity-translating reverse proxy (`Bun.serve` + `bun:sqlite
 
 ## URL Namespace & Ports
 
-- Dev URL & ports (`system0-machine-caddy`): `https://larky.dev.hexly.ai/admin/` (Caddy → Vite Admin UI `127.0.0.1:7071`, proxies `/api` and `/healthz` to server `127.0.0.1:37071`; E2E `17071`, BDD `27071`); production single-process container listens on `0.0.0.0:8080`.
+- Dev URL & ports (`system0-machine-caddy`): `https://larky.dev.hexly.ai/admin/` (Caddy → Vite Admin UI `127.0.0.1:7071`, proxies `/api` and `/healthz` to server `127.0.0.1:37071`; E2E `17071`, BDD `27071`); production single-binary container (`bun build --compile --aot --trim` on `gcr.io/distroless/cc-debian13:nonroot`, UID `65532`, `LARKY_STATIC_DIR=/app/web-dist`) listens on `0.0.0.0:8080` with external HTTP probes on `/healthz` (no shell, `bun`, or in-container `HEALTHCHECK`).
 - Reserved control-plane prefixes (blocked from gateway routes to prevent collisions): `/admin`, `/api/admin`, `/api/live`, `/healthz`.
 - Gateway routes (`/mai`, `/openai`, `/models`, `/speech`, `/maas`, etc.) match longest-prefix-first with strict path-segment boundaries.
 

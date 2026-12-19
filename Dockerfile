@@ -2,7 +2,6 @@ FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91
 WORKDIR /app
 
 ARG BUN_CONFIG_REGISTRY=""
-ENV BUN_CONFIG_REGISTRY=${BUN_CONFIG_REGISTRY}
 
 COPY package.json bun.lock tsconfig.json ./
 COPY packages/shared/package.json ./packages/shared/
@@ -16,39 +15,30 @@ RUN if [ -n "$BUN_CONFIG_REGISTRY" ]; then \
     fi
 
 COPY packages ./packages
-RUN bun run build
+RUN bun run build \
+    && bun build --compile --aot --trim \
+      --no-compile-autoload-dotenv \
+      --no-compile-autoload-bunfig \
+      packages/server/src/main.ts \
+      --outfile /app/larky \
+    && mkdir -p /data \
+    && chown 65532:65532 /data
 
-FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS runtime
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd AS runtime
 WORKDIR /app
-
-ARG BUN_CONFIG_REGISTRY=""
 
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8080 \
     LARKY_DB_PATH=/data/larky.db \
-    LARKY_STATIC_DIR=/app/packages/web/dist
+    LARKY_STATIC_DIR=/app/web-dist
 
-COPY package.json bun.lock ./
-COPY packages/shared/package.json ./packages/shared/
-COPY packages/server/package.json ./packages/server/
-COPY packages/web/package.json ./packages/web/
+COPY --from=builder --chown=65532:65532 /data /data
+COPY --from=builder --chown=65532:65532 /app/larky /app/larky
+COPY --from=builder --chown=65532:65532 /app/packages/web/dist /app/web-dist
 
-RUN if [ -n "$BUN_CONFIG_REGISTRY" ]; then \
-      bun install --frozen-lockfile --production --registry="$BUN_CONFIG_REGISTRY"; \
-    else \
-      bun install --frozen-lockfile --production; \
-    fi \
-    && mkdir -p /data && chown -R bun:bun /app /data
-
-COPY --from=builder /app/packages/shared ./packages/shared
-COPY --from=builder /app/packages/server ./packages/server
-COPY --from=builder /app/packages/web/dist ./packages/web/dist
-
-USER bun
+USER 65532:65532
 EXPOSE 8080
 
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD bun -e "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
-
-CMD ["bun", "packages/server/src/main.ts"]
+# Distroless has no shell or bun; rely on external HTTP probes targeting /healthz.
+ENTRYPOINT ["/app/larky"]

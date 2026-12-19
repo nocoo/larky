@@ -688,7 +688,7 @@ function deploy(cfg: DeployConfig): void {
 		{ name: 'PORT', value: '8080' },
 		{ name: 'LARKY_DB_PATH', value: '/data/larky.db' },
 		{ name: 'LARKY_STATE_BLOB_URL', value: stateBlobUrl },
-		{ name: 'LARKY_STATIC_DIR', value: '/app/packages/web/dist' },
+		{ name: 'LARKY_STATIC_DIR', value: '/app/web-dist' },
 		{ name: 'AZURE_CLIENT_ID', value: uami.clientId },
 		{ name: 'LARKY_PUBLIC_ORIGIN', value: origin },
 		{ name: 'AUTH_MICROSOFT_ENTRA_ID_ID', value: cfg.entraClientId },
