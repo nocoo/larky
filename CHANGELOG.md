@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.4 - 2026-12-19
+
+### Changed
+- Migrate linting, formatting, and typechecking to Bun 1.5.0 native tooling (`bun lint`, `bun fmt`, `bun check`), removing `@biomejs/biome` and `typescript`, fixing TS 7.0 strictness errors and lint warnings, and adding `.githooks/pre-commit`.
+- Repin `nocoo/base-ci` to `v2026.28` and switch `S1`/`S2`/`L1` to `bun-check`, `bun-lint-fmt` (Node-free, no install), and `bun-test` with aggregate LCOV gating.
+
 ## v0.7.3 - 2026-12-19
 
 ### Changed
