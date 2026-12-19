@@ -1,6 +1,6 @@
 {
 	"name": "larky",
-	"version": "0.7.4",
+	"version": "0.7.5",
 	"private": true,
 	"type": "module",
 	"packageManager": "bun@1.5.0",

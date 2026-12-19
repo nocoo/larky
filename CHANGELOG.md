@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.5 - 2026-12-19
+
+### Changed
+- Upgrade Docker builder and runtime base images from `oven/bun:1.4-slim` to `oven/bun:1.5.0-slim` pinned by SHA-256 digest.
+
 ## v0.7.4 - 2026-12-19
 
 ### Changed
