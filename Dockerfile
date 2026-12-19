@@ -1,4 +1,4 @@
-FROM oven/bun:1.4-slim AS builder
+FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS builder
 WORKDIR /app
 
 ARG BUN_CONFIG_REGISTRY=""
@@ -18,7 +18,7 @@ RUN if [ -n "$BUN_CONFIG_REGISTRY" ]; then \
 COPY packages ./packages
 RUN bun run build
 
-FROM oven/bun:1.4-slim AS runtime
+FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS runtime
 WORKDIR /app
 
 ARG BUN_CONFIG_REGISTRY=""
