@@ -15,7 +15,6 @@ import {
 	SidebarFooter,
 	SidebarGroup,
 	SidebarHeader,
-	SidebarIconItem,
 	SidebarItem,
 	SidebarNav,
 	SidebarProvider,
@@ -23,7 +22,6 @@ import {
 	SidebarUser,
 } from '@nocoo/basalt/components/sidebar'
 import { ThemeToggle } from '@nocoo/basalt/components/theme-toggle'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@nocoo/basalt/components/tooltip'
 import { Activity, Cpu, KeyRound, LayoutDashboard, Radio, ShieldCheck } from '@nocoo/basalt/icons'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
@@ -116,47 +114,24 @@ export function AppFrame({
 		if (compact) setDrawerOpen(false)
 	}
 
-	const renderNavGroups = (isIconOnly: boolean) => {
+	const renderNavGroups = () => {
 		const groups: Array<{ id: 'gateway' | 'security'; label: string }> = [
 			{ id: 'gateway', label: 'Gateway' },
 			{ id: 'security', label: 'Access & Audit' },
 		]
 
-		if (isIconOnly) {
-			return NAV_ITEMS.map((item) => (
-				<Tooltip key={item.route} delayDuration={0}>
-					<TooltipTrigger asChild>
-						<SidebarIconItem
-							href={serializeAdminRoute(item.route)}
-							active={activeRoute === item.route}
-							aria-label={item.label}
-							onClick={closeDrawerOnCompact}
-						>
-							<item.icon className="size-basalt-icon-lg shrink-0" />
-						</SidebarIconItem>
-					</TooltipTrigger>
-					<TooltipContent side="right" sideOffset={8}>
-						{item.label}
-					</TooltipContent>
-				</Tooltip>
-			))
-		}
-
 		return groups.map((group) => (
 			<SidebarGroup key={group.id} label={group.label} defaultOpen>
-				<div className="flex flex-col gap-basalt-nav-gap">
-					{NAV_ITEMS.filter((item) => item.group === group.id).map((item) => (
-						<SidebarItem
-							key={item.route}
-							href={serializeAdminRoute(item.route)}
-							active={activeRoute === item.route}
-							onClick={closeDrawerOnCompact}
-						>
-							<item.icon className="size-basalt-icon-lg shrink-0" />
-							<span className="flex-1 truncate text-left">{item.label}</span>
-						</SidebarItem>
-					))}
-				</div>
+				{NAV_ITEMS.filter((item) => item.group === group.id).map((item) => (
+					<SidebarItem
+						key={item.route}
+						icon={<item.icon />}
+						label={item.label}
+						href={serializeAdminRoute(item.route)}
+						active={activeRoute === item.route}
+						onClick={closeDrawerOnCompact}
+					/>
+				))}
 			</SidebarGroup>
 		))
 	}
@@ -207,7 +182,7 @@ export function AppFrame({
 								action={<SidebarToggle />}
 							/>
 						</SidebarHeader>
-						<SidebarNav aria-label="Gateway navigation">{renderNavGroups(collapsed)}</SidebarNav>
+						<SidebarNav aria-label="Gateway navigation">{renderNavGroups()}</SidebarNav>
 						{sidebarFooter}
 					</Sidebar>
 				) : (
@@ -220,9 +195,14 @@ export function AppFrame({
 					>
 						<Sidebar resizable={false}>
 							<SidebarHeader>
-								<SidebarBrand logo={<LarkyLogo size={24} />} name="Larky" version={`v${version}`} />
+								<SidebarBrand
+									logo={<LarkyLogo size={24} />}
+									name="Larky"
+									version={`v${version}`}
+									action={<SidebarToggle mode="dismiss" onDismiss={() => setDrawerOpen(false)} />}
+								/>
 							</SidebarHeader>
-							<SidebarNav aria-label="Gateway navigation">{renderNavGroups(false)}</SidebarNav>
+							<SidebarNav aria-label="Gateway navigation">{renderNavGroups()}</SidebarNav>
 							{sidebarFooter}
 						</Sidebar>
 					</SidebarDrawer>
