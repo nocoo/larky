@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.7.6 - 2026-12-20
+
+### Changed
+- Upgrade `@nocoo/basalt` from `3.6.5` to `3.7.0`, add `<SidebarToggle mode="dismiss" />` inside `SidebarDrawer`, and adopt structured `SidebarItem` in `SidebarGroup`.
+- Use Debian 13 Bun AOT distroless image for container builds (`de70a8b`).
+
 ## v0.7.5 - 2026-12-19
 
 ### Changed
