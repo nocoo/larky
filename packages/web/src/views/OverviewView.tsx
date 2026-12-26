@@ -7,6 +7,7 @@ import { DataTable, type DataTableColumn } from '@nocoo/basalt/components/data-t
 import { DescriptionList } from '@nocoo/basalt/components/description-list'
 import { Empty } from '@nocoo/basalt/components/empty'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
+import { Meter } from '@nocoo/basalt/components/meter'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { SectionRule } from '@nocoo/basalt/components/section-rule'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
@@ -332,12 +333,12 @@ export function OverviewView({
 													{item.requests24h} req ({item.sharePct}%)
 												</span>
 											</div>
-											<div className="h-1.5 w-full overflow-hidden rounded-full bg-basalt-muted">
-												<div
-													className="h-full rounded-full bg-basalt-primary transition-all"
-													style={{ width: `${Math.max(4, Math.min(100, item.sharePct))}%` }}
-												/>
-											</div>
+											<Meter
+												size="sm"
+												value={item.sharePct}
+												hideValue
+												aria-label={`${item.model} traffic share`}
+											/>
 											<div className="flex flex-wrap items-center justify-between gap-basalt-space-sm text-basalt-xs text-basalt-muted-foreground tabular-nums">
 												<div className="flex items-center gap-basalt-space-sm">
 													{item.wsRequests24h > 0 ? (

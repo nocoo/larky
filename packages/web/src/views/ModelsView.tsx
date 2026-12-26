@@ -510,7 +510,10 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 						<SectionRule title="Outbound Auth" />
 
 						<Field label="Outbound Auth Profile" required>
-							<Select
+							<SegmentControl
+								appearance="surface"
+								fullWidth
+								aria-label="Outbound Auth Profile"
 								value={draft.authKind}
 								onValueChange={(v) =>
 									setDraft((d) => ({
@@ -518,15 +521,11 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 										authKind: v as 'entra_mi' | 'upstream_key',
 									}))
 								}
-							>
-								<SelectTrigger>
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="entra_mi">Entra Managed Identity</SelectItem>
-									<SelectItem value="upstream_key">Upstream Key (Env / Key Vault)</SelectItem>
-								</SelectContent>
-							</Select>
+								options={[
+									{ value: 'entra_mi', label: 'Entra Managed Identity' },
+									{ value: 'upstream_key', label: 'Upstream Key (Env / Key Vault)' },
+								]}
+							/>
 						</Field>
 
 						{draft.authKind === 'entra_mi' ? (
@@ -555,26 +554,26 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 										onChange={(e) => setDraft((d) => ({ ...d, secretEnv: e.target.value }))}
 									/>
 								</Field>
-								<Field label="Outbound Header Mode" required>
-									<Select
-										value={draft.headerMode}
-										onValueChange={(v) =>
-											setDraft((d) => ({
-												...d,
-												headerMode: v as 'api-key' | 'authorization_bearer' | 'x-goog-api-key',
-											}))
-										}
-									>
+								<Select
+									value={draft.headerMode}
+									onValueChange={(v) =>
+										setDraft((d) => ({
+											...d,
+											headerMode: v as 'api-key' | 'authorization_bearer' | 'x-goog-api-key',
+										}))
+									}
+								>
+									<Field label="Outbound Header Mode" required>
 										<SelectTrigger>
 											<SelectValue />
 										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="authorization_bearer">Authorization: Bearer</SelectItem>
-											<SelectItem value="api-key">api-key</SelectItem>
-											<SelectItem value="x-goog-api-key">x-goog-api-key</SelectItem>
-										</SelectContent>
-									</Select>
-								</Field>
+									</Field>
+									<SelectContent>
+										<SelectItem value="authorization_bearer">Authorization: Bearer</SelectItem>
+										<SelectItem value="api-key">api-key</SelectItem>
+										<SelectItem value="x-goog-api-key">x-goog-api-key</SelectItem>
+									</SelectContent>
+								</Select>
 							</div>
 						)}
 

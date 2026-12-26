@@ -1,5 +1,6 @@
 import type { CallerProjectIdentity } from '@larky/shared'
 import { Badge } from '@nocoo/basalt/components/badge'
+import { LinkButton } from '@nocoo/basalt/components/button'
 import { BookOpen, Box, ExternalLink, Globe } from '@nocoo/basalt/icons'
 import { useEffect, useState } from 'react'
 
@@ -93,19 +94,20 @@ export function CallerProjectLinks({ project }: { project: CallerProjectIdentity
 	)
 
 	return (
-		<span className="inline-flex shrink-0 items-center gap-1">
+		<span className="inline-flex shrink-0 items-center gap-basalt-space-sm">
 			{links.map(({ href, label, icon: Icon }) => (
-				<a
+				<LinkButton
 					key={label}
+					variant="ghost"
+					size="icon-sm"
 					href={href}
 					target="_blank"
-					rel="noreferrer"
+					rel="noopener noreferrer"
 					aria-label={`${project.title} · ${label}`}
 					title={`${project.title} · ${label}`}
-					className="inline-flex size-5 items-center justify-center rounded-basalt-sm text-basalt-muted-foreground transition-colors hover:bg-basalt-secondary hover:text-basalt-foreground"
 				>
-					<Icon aria-hidden="true" className="size-3.5" strokeWidth={1.6} />
-				</a>
+					<Icon aria-hidden="true" />
+				</LinkButton>
 			))}
 		</span>
 	)

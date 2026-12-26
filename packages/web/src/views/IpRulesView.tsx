@@ -21,13 +21,6 @@ import { Label } from '@nocoo/basalt/components/label'
 import { LayerCard } from '@nocoo/basalt/components/layer-card'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { SegmentControl } from '@nocoo/basalt/components/segment-control'
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from '@nocoo/basalt/components/select'
 import { Switch } from '@nocoo/basalt/components/switch'
 import { toast } from '@nocoo/basalt/components/toast'
 import {
@@ -522,19 +515,26 @@ export function IpRulesView({ onChanged }: { onChanged: () => void }) {
 							/>
 						</Field>
 
-						<Field label="Rule Mode" required>
-							<Select
+						<Field
+							label="Rule Mode"
+							hint={
+								draft.mode === 'allow'
+									? 'Allow permits matching gateway requests.'
+									: 'Deny explicitly blocks matching IPs and overrides Allow rules.'
+							}
+							required
+						>
+							<SegmentControl
+								appearance="surface"
+								fullWidth
+								aria-label="Rule Mode"
 								value={draft.mode}
 								onValueChange={(v) => setDraft((d) => ({ ...d, mode: v as IpRuleMode }))}
-							>
-								<SelectTrigger>
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									<SelectItem value="allow">Allow (permit gateway access)</SelectItem>
-									<SelectItem value="deny">Deny (explicitly block)</SelectItem>
-								</SelectContent>
-							</Select>
+								options={[
+									{ value: 'allow', label: 'Allow' },
+									{ value: 'deny', label: 'Deny' },
+								]}
+							/>
 						</Field>
 
 						<Field label="Note" required={false}>

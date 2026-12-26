@@ -16,6 +16,7 @@ import { Meter } from '@nocoo/basalt/components/meter'
 import { PageHeader } from '@nocoo/basalt/components/page-header'
 import { SectionRule } from '@nocoo/basalt/components/section-rule'
 import { SegmentControl } from '@nocoo/basalt/components/segment-control'
+import { Separator } from '@nocoo/basalt/components/separator'
 import { StatCard, StatGrid } from '@nocoo/basalt/components/stat-card'
 import { TagBadge, type TagColor } from '@nocoo/basalt/components/tag-badge'
 import { Activity, Gauge, Pause, Play, Radio, RefreshCw, ShieldCheck } from '@nocoo/basalt/icons'
@@ -339,6 +340,7 @@ export function LiveTrafficView() {
 										</Badge>
 									)}
 									<SegmentControl
+										aria-label="Timeline metric mode"
 										value={timelineMode}
 										onValueChange={(next) => setTimelineMode(next as TimelineChartMode)}
 										options={[
@@ -365,7 +367,7 @@ export function LiveTrafficView() {
 							</LayerCard.Header>
 							<LayerCard.Body className="flex flex-col gap-basalt-layout">
 								<ProtocolMixDonut protocols={snapshot.protocols} />
-								<div className="h-px w-full bg-basalt-border" />
+								<Separator />
 								<StatusMixBar statuses={snapshot.statuses} />
 							</LayerCard.Body>
 						</LayerCard>
@@ -404,6 +406,7 @@ export function LiveTrafficView() {
 									</LayerCard.Description>
 								</div>
 								<SegmentControl
+									aria-label="Workload breakdown mode"
 									value={workloadView}
 									onValueChange={(next) => setWorkloadView(next as 'models' | 'routes')}
 									options={[
@@ -543,7 +546,7 @@ export function LiveTrafficView() {
 									</div>
 								)}
 
-								<div className="h-px w-full bg-basalt-border" />
+								<Separator />
 
 								<DescriptionList columns={2}>
 									<DescriptionList.Item term="Uptime">
@@ -574,6 +577,7 @@ export function LiveTrafficView() {
 				title="Active Connections"
 				actions={
 					<SegmentControl
+						aria-label="Filter active connections"
 						value={filter}
 						onValueChange={(next) => setFilter(next as ConnectionFilter)}
 						allOption={{ value: 'all', label: 'All' }}

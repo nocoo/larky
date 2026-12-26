@@ -149,7 +149,7 @@ export function AppFrame({
 	const userAvatar = avatarUrl ? (
 		<Avatar>
 			<AvatarImage src={avatarUrl} alt={profile.name} className="object-cover" />
-			<AvatarFallback className="font-medium text-basalt-sm">{fallbackInitials}</AvatarFallback>
+			<AvatarFallback className="font-medium">{fallbackInitials}</AvatarFallback>
 		</Avatar>
 	) : (
 		<AvatarInitials name={profile.name} colorKey={profile.colorKey} initials={profile.initials} />
@@ -217,6 +217,7 @@ export function AppFrame({
 						}
 						breadcrumbs={[...breadcrumbs]}
 						title={headerTitle}
+						titleAs="span"
 						actions={
 							<>
 								<GitHubLink repo="nocoo/larky" />

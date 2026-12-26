@@ -7,7 +7,9 @@ import { type LinkComponent, LinkProvider } from '@nocoo/basalt/providers/link'
 import { ThemeProvider } from '@nocoo/basalt/providers/theme'
 import {
 	type AnchorHTMLAttributes,
+	forwardRef,
 	lazy,
+	type ReactNode,
 	Suspense,
 	useCallback,
 	useEffect,
@@ -196,50 +198,47 @@ export function App() {
 		}
 	}, [authStatus?.entra])
 
-	const SpaLink = useMemo<LinkComponent>(
-		() =>
-			function LarkySpaLink({
-				href,
-				className,
-				children,
-				onClick,
-				target,
-				...rest
-			}: {
+	const SpaLink = useMemo<LinkComponent>(() => {
+		const LarkySpaLink = forwardRef<
+			HTMLAnchorElement,
+			{
 				href: string
 				className?: string
-				children?: React.ReactNode
-			} & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'className' | 'children'>) {
-				return (
-					<a
-						{...rest}
-						href={href}
-						target={target}
-						className={className}
-						onClick={(event) => {
-							onClick?.(event)
-							if (
-								event.defaultPrevented ||
-								event.button !== 0 ||
-								event.metaKey ||
-								event.altKey ||
-								event.ctrlKey ||
-								event.shiftKey ||
-								target === '_blank' ||
-								!href.startsWith('/admin')
-							) {
-								return
-							}
-							event.preventDefault()
-							navigateRef.current(parseAdminRoute(href))
-						}}
-					>
-						{children}
-					</a>
-				)
-			},
-		[],
-	)
+				children?: ReactNode
+			} & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'className' | 'children'>
+		>(function LarkySpaLink({ href, className, children, onClick, target, ...rest }, ref) {
+			return (
+				<a
+					ref={ref}
+					{...rest}
+					href={href}
+					target={target}
+					className={className}
+					onClick={(event) => {
+						onClick?.(event)
+						if (
+							event.defaultPrevented ||
+							event.button !== 0 ||
+							event.metaKey ||
+							event.altKey ||
+							event.ctrlKey ||
+							event.shiftKey ||
+							target === '_blank' ||
+							!href.startsWith('/admin')
+						) {
+							return
+						}
+						event.preventDefault()
+						navigateRef.current(parseAdminRoute(href))
+					}}
+				>
+					{children}
+				</a>
+			)
+		})
+		LarkySpaLink.displayName = 'LarkySpaLink'
+		return LarkySpaLink
+	}, [])
 
 	const headerTrail = useMemo(() => buildAdminHeaderTrail(route), [route])
 
