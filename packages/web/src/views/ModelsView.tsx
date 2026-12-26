@@ -229,7 +229,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 			id: 'prefix',
 			header: 'Prefix',
 			accessor: (row) => (
-				<div className="flex items-center gap-basalt-space-xs">
+				<div className="flex items-center gap-basalt-space-sm">
 					<Code>{row.prefix}</Code>
 					{row.stripPrefix ? (
 						<span className="text-basalt-xs text-basalt-muted-foreground">strip</span>
@@ -254,7 +254,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 			accessor: (row) => {
 				const summary = describeAuthSummary(row, envSecretStatus)
 				return (
-					<div className="flex flex-col items-start gap-0.5">
+					<div className="flex flex-col items-start gap-basalt-space-sm">
 						<Badge tone={summary.tone}>{summary.label}</Badge>
 						<span
 							className="max-w-40 truncate text-basalt-xs text-basalt-muted-foreground"
@@ -280,7 +280,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 							{row.protocols.map((proto) => {
 								const target = mappings[proto]
 								return (
-									<div key={proto} className="flex items-center gap-1.5">
+									<div key={proto} className="flex items-center gap-basalt-space-sm">
 										<TagBadge
 											name={formatProtocolShortLabel(proto)}
 											color={proto === 'websocket' ? 'violet' : 'slate'}
@@ -374,7 +374,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 					<div className="flex flex-wrap items-center gap-basalt-space-sm">
 						<InputGroup className="w-64">
 							<InputGroup.Addon align="start">
-								<Search className="size-basalt-icon" />
+								<Search />
 							</InputGroup.Addon>
 							<InputGroup.Input
 								aria-label="Search models and routes"
@@ -417,7 +417,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 			) : null}
 
 			<LayerCard>
-				<LayerCard.Header divided className="flex items-center justify-between gap-basalt-space-md">
+				<LayerCard.Header divided>
 					<div className="flex items-center gap-basalt-space-sm">
 						<LayerCard.Title>Routes</LayerCard.Title>
 						<Badge>{filtered.length}</Badge>
@@ -454,12 +454,12 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 						</DialogDescription>
 					</DialogHeader>
 
-					<div className="flex flex-col gap-basalt-space-lg py-basalt-space-sm">
+					<div className="flex flex-col gap-basalt-layout">
 						{formError ? <Banner tone="danger" size="sm" description={formError} /> : null}
 
 						<SectionRule title="Identity & Routing" />
 
-						<div className="grid gap-basalt-space-md sm:grid-cols-2">
+						<div className="grid gap-basalt-layout sm:grid-cols-2">
 							<Field label="Display Name" required>
 								<Input
 									placeholder="Foundry MAI"
@@ -476,7 +476,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 							</Field>
 						</div>
 
-						<div className="grid gap-basalt-space-md sm:grid-cols-2">
+						<div className="grid gap-basalt-layout sm:grid-cols-2">
 							<Field label="Path Prefix" hint="e.g. /mai, /openai, /models" required>
 								<Input
 									placeholder="/mai"
@@ -530,7 +530,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 						</Field>
 
 						{draft.authKind === 'entra_mi' ? (
-							<div className="grid gap-basalt-space-md sm:grid-cols-2">
+							<div className="grid gap-basalt-layout sm:grid-cols-2">
 								<Field label="Entra Resource Scope" required>
 									<Input
 										placeholder="https://ai.azure.com/.default"
@@ -547,7 +547,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 								</Field>
 							</div>
 						) : (
-							<div className="grid gap-basalt-space-md sm:grid-cols-2">
+							<div className="grid gap-basalt-layout sm:grid-cols-2">
 								<Field label="Secret Env Var Name" hint="ACA Key Vault secret env" required>
 									<Input
 										placeholder="DEEPSEEK_API_KEY"
@@ -606,11 +606,11 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 						</div>
 
 						<Field label="Supported Protocols" required={false}>
-							<div className="flex flex-wrap gap-basalt-space-md pt-1">
+							<div className="flex flex-wrap gap-basalt-layout-sm pt-1">
 								{ALL_PROTOCOLS.map((proto) => {
 									const protoId = `route-proto-${proto.id}`
 									return (
-										<div key={proto.id} className="flex items-center gap-basalt-space-xs">
+										<div key={proto.id} className="flex items-center gap-basalt-space-sm">
 											<Checkbox
 												id={protoId}
 												checked={draft.protocols.includes(proto.id)}
@@ -627,7 +627,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 
 						<SectionRule title="Protocol → Model Mappings & Allowlist" />
 
-						<div className="grid gap-basalt-space-md sm:grid-cols-2">
+						<div className="grid gap-basalt-layout sm:grid-cols-2">
 							{(draft.protocols.length > 0
 								? draft.protocols
 								: (['rest', 'sse'] as GatewayProtocol[])

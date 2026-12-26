@@ -12,11 +12,7 @@ export function PageSkeleton() {
 				<LayerCard.Header divided>
 					<Skeleton width="9rem" height="1rem" />
 				</LayerCard.Header>
-				<LayerCard.Body className="flex flex-col gap-basalt-space-lg">
-					<Skeleton width="84%" height="0.875rem" />
-					<Skeleton width="60%" height="0.875rem" />
-					<Skeleton width="72%" height="0.875rem" />
-				</LayerCard.Body>
+				<LayerCard.Loading label="Loading view" />
 			</LayerCard>
 		</div>
 	)

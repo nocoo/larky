@@ -154,7 +154,7 @@ export function AuditLogsView({
 			id: 'request',
 			header: 'Request',
 			accessor: (row) => (
-				<span className="flex items-center gap-basalt-space-xs">
+				<span className="flex items-center gap-basalt-space-sm">
 					<TagBadge
 						name={row.isWebSocket ? 'WS' : row.method}
 						color={row.isWebSocket ? 'violet' : 'slate'}
@@ -176,7 +176,7 @@ export function AuditLogsView({
 			id: 'status',
 			header: 'Status',
 			accessor: (row) => (
-				<div className="flex flex-col items-start gap-0.5">
+				<div className="flex flex-col items-start gap-basalt-space-sm">
 					<Badge tone={statusTone(row.statusCode)}>{row.statusCode}</Badge>
 					{row.errorCode ? (
 						<span
@@ -223,7 +223,7 @@ export function AuditLogsView({
 					<div className="flex flex-wrap items-center gap-basalt-space-sm">
 						<InputGroup className="w-56">
 							<InputGroup.Addon align="start">
-								<Search className="size-basalt-icon" />
+								<Search />
 							</InputGroup.Addon>
 							<InputGroup.Input
 								aria-label="Filter by owner"
@@ -272,7 +272,7 @@ export function AuditLogsView({
 			) : null}
 
 			<LayerCard>
-				<LayerCard.Header divided className="flex items-center justify-between gap-basalt-space-md">
+				<LayerCard.Header divided>
 					<div className="flex items-center gap-basalt-space-sm">
 						<LayerCard.Title>Requests</LayerCard.Title>
 						<Badge>{logs.length}</Badge>
@@ -300,7 +300,7 @@ export function AuditLogsView({
 
 			<LayerCard>
 				<LayerCard.Header divided>
-					<div className="flex min-w-0 flex-col gap-0.5">
+					<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 						<LayerCard.Title>Audit retention</LayerCard.Title>
 						<LayerCard.Description>
 							Caps SQLite audit_logs row count automatically after each write; stdout JSON logs
@@ -308,7 +308,7 @@ export function AuditLogsView({
 						</LayerCard.Description>
 					</div>
 				</LayerCard.Header>
-				<LayerCard.Body className="flex flex-wrap items-end gap-basalt-space-md">
+				<LayerCard.Body className="flex flex-wrap items-end gap-basalt-layout-sm">
 					<Field label="Max Stored Audit Rows" hint="1 – 50,000 rows" className="w-56">
 						<Input
 							inputMode="numeric"

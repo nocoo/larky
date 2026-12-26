@@ -111,7 +111,7 @@ export function OverviewView({
 			id: 'request',
 			header: 'Request',
 			accessor: (row) => (
-				<span className="flex items-center gap-basalt-space-xs">
+				<span className="flex items-center gap-basalt-space-sm">
 					<TagBadge
 						name={row.isWebSocket ? 'WS' : row.method}
 						color={row.isWebSocket ? 'violet' : 'slate'}
@@ -174,7 +174,7 @@ export function OverviewView({
 			{missingEnvSecrets.length > 0 ? (
 				<Banner
 					tone="warning"
-					icon={<AlertTriangle className="size-basalt-icon-lg" />}
+					icon={<AlertTriangle />}
 					title="Missing upstream environment secrets"
 					description={`Routes reference unset environment variables: ${missingEnvSecrets.join(', ')}.`}
 					action={
@@ -195,7 +195,7 @@ export function OverviewView({
 									title={item.title}
 									value={item.value}
 									subtitle={item.subtitle}
-									icon={<Icon className="size-basalt-icon-lg" />}
+									icon={<Icon />}
 								/>
 							)
 						})
@@ -205,11 +205,8 @@ export function OverviewView({
 			{overview ? (
 				<div className="grid gap-basalt-layout xl:grid-cols-3">
 					<LayerCard className="xl:col-span-2">
-						<LayerCard.Header
-							divided
-							className="flex flex-wrap items-center justify-between gap-basalt-space-md"
-						>
-							<div>
+						<LayerCard.Header divided className="flex-wrap">
+							<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 								<LayerCard.Title>Runtime</LayerCard.Title>
 								<LayerCard.Description>
 									Live gateway posture and control shortcuts.
@@ -260,19 +257,18 @@ export function OverviewView({
 
 					<LayerCard>
 						<LayerCard.Header divided>
-							<div className="flex min-w-0 flex-col gap-0.5">
+							<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 								<LayerCard.Title>Upstream Secrets</LayerCard.Title>
 								<LayerCard.Description>Environment bindings for MaaS routes.</LayerCard.Description>
 							</div>
 						</LayerCard.Header>
-						<LayerCard.Body>
-							{secretEntries.length === 0 ? (
-								<Empty
-									size="sm"
-									title="No env secrets bound"
-									description="Configured routes use Entra Managed Identity."
-								/>
-							) : (
+						{secretEntries.length === 0 ? (
+							<LayerCard.Empty
+								title="No env secrets bound"
+								description="Configured routes use Entra Managed Identity."
+							/>
+						) : (
+							<LayerCard.Body>
 								<div className="flex flex-col gap-basalt-space-sm">
 									{secretEntries.map(([name, present]) => (
 										<div
@@ -288,8 +284,8 @@ export function OverviewView({
 										</div>
 									))}
 								</div>
-							)}
-						</LayerCard.Body>
+							</LayerCard.Body>
+						)}
 					</LayerCard>
 				</div>
 			) : null}
@@ -305,10 +301,7 @@ export function OverviewView({
 						}
 					/>
 					<LayerCard>
-						<LayerCard.Header
-							divided
-							className="flex items-center justify-between gap-basalt-space-md"
-						>
+						<LayerCard.Header divided>
 							<div className="flex items-center gap-basalt-space-sm">
 								<LayerCard.Title>Model Breakdown</LayerCard.Title>
 								<Badge>{observedModels.length}</Badge>
@@ -317,22 +310,21 @@ export function OverviewView({
 								Resolved from mapped &amp; upstream model telemetry
 							</span>
 						</LayerCard.Header>
-						<LayerCard.Body>
-							{observedModels.length === 0 ? (
-								<Empty
-									size="sm"
-									title="No model activity in the last 24h"
-									description="Actual models (e.g. MAI-Transcribe-2.5, mai-transcribe-2-streaming) appear here as traffic flows."
-								/>
-							) : (
-								<div className="grid gap-basalt-space-md md:grid-cols-2">
+						{observedModels.length === 0 ? (
+							<LayerCard.Empty
+								title="No model activity in the last 24h"
+								description="Actual models (e.g. MAI-Transcribe-2.5, mai-transcribe-2-streaming) appear here as traffic flows."
+							/>
+						) : (
+							<LayerCard.Body>
+								<div className="grid gap-basalt-layout-sm md:grid-cols-2">
 									{observedModels.map((item) => (
 										<div
 											key={`${item.routeId ?? 'unknown'}-${item.model}`}
-											className="flex flex-col gap-basalt-space-xs rounded-basalt-md border border-basalt-border p-basalt-space-sm"
+											className="flex flex-col gap-basalt-space-lg rounded-basalt-md border border-basalt-border p-basalt-card-sm"
 										>
 											<div className="flex items-center justify-between gap-basalt-space-sm">
-												<div className="flex min-w-0 items-center gap-1.5">
+												<div className="flex min-w-0 items-center gap-basalt-space-sm">
 													<TagBadge name={item.model} color="blue" />
 													{item.routeId ? <Code>{item.routeId}</Code> : null}
 												</div>
@@ -346,8 +338,8 @@ export function OverviewView({
 													style={{ width: `${Math.max(4, Math.min(100, item.sharePct))}%` }}
 												/>
 											</div>
-											<div className="flex flex-wrap items-center justify-between gap-basalt-space-xs text-basalt-xs text-basalt-muted-foreground tabular-nums">
-												<div className="flex items-center gap-1.5">
+											<div className="flex flex-wrap items-center justify-between gap-basalt-space-sm text-basalt-xs text-basalt-muted-foreground tabular-nums">
+												<div className="flex items-center gap-basalt-space-sm">
 													{item.wsRequests24h > 0 ? (
 														<TagBadge name={`WS ${item.wsRequests24h}`} color="violet" />
 													) : null}
@@ -362,8 +354,8 @@ export function OverviewView({
 										</div>
 									))}
 								</div>
-							)}
-						</LayerCard.Body>
+							</LayerCard.Body>
+						)}
 					</LayerCard>
 				</>
 			) : null}
@@ -378,7 +370,7 @@ export function OverviewView({
 			/>
 
 			<LayerCard>
-				<LayerCard.Header divided className="flex items-center justify-between gap-basalt-space-md">
+				<LayerCard.Header divided>
 					<div className="flex items-center gap-basalt-space-sm">
 						<LayerCard.Title>Recent requests</LayerCard.Title>
 						<Badge>{overview?.recentLogs.length ?? 0}</Badge>

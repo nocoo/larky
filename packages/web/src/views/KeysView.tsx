@@ -200,7 +200,7 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 			id: 'name',
 			header: 'Key / Caller Project',
 			accessor: (row) => (
-				<div className="flex max-w-60 flex-col gap-0.5">
+				<div className="max-w-64">
 					<CallerRichIdentity owner={row.owner} subtitle={row.name} size={28} />
 				</div>
 			),
@@ -346,7 +346,7 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 					<div className="flex flex-wrap items-center gap-basalt-space-sm">
 						<InputGroup className="w-64">
 							<InputGroup.Addon align="start">
-								<Search className="size-basalt-icon" />
+								<Search />
 							</InputGroup.Addon>
 							<InputGroup.Input
 								aria-label="Search API keys"
@@ -389,7 +389,7 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 			) : null}
 
 			<LayerCard>
-				<LayerCard.Header divided className="flex items-center justify-between gap-basalt-space-md">
+				<LayerCard.Header divided>
 					<div className="flex items-center gap-basalt-space-sm">
 						<LayerCard.Title>Proxy keys</LayerCard.Title>
 						<Badge>{filtered.length}</Badge>
@@ -424,7 +424,7 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 						</DialogDescription>
 					</DialogHeader>
 
-					<div className="flex flex-col gap-basalt-space-md py-basalt-space-sm">
+					<div className="flex flex-col gap-basalt-layout">
 						{formError ? <Banner tone="danger" size="sm" description={formError} /> : null}
 
 						<Field
@@ -440,7 +440,7 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 							/>
 						</Field>
 
-						<div className="grid gap-basalt-space-md sm:grid-cols-2">
+						<div className="grid gap-basalt-layout sm:grid-cols-2">
 							<Field label="Key Name" required>
 								<Input
 									placeholder="Speedo Workbench"
@@ -472,11 +472,11 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 								</div>
 								{!draft.allRoutes ? (
 									routes.length > 0 ? (
-										<div className="flex flex-wrap gap-basalt-space-md rounded-basalt-md border border-basalt-border p-basalt-space-sm">
+										<div className="flex flex-wrap gap-basalt-layout-sm rounded-basalt-md border border-basalt-border p-basalt-card-sm">
 											{routes.map((route) => {
 												const checkId = `key-route-${route.id}`
 												return (
-													<div key={route.id} className="flex items-center gap-basalt-space-xs">
+													<div key={route.id} className="flex items-center gap-basalt-space-sm">
 														<Checkbox
 															id={checkId}
 															checked={draft.selectedRoutes.includes(route.id)}
@@ -486,7 +486,7 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 														/>
 														<Label
 															htmlFor={checkId}
-															className="flex cursor-pointer items-center gap-basalt-space-xs font-normal"
+															className="flex cursor-pointer items-center gap-basalt-space-sm font-normal"
 														>
 															<span>{route.name}</span>
 															<Code>{route.prefix}</Code>
@@ -518,7 +518,7 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 							/>
 						</Field>
 
-						<div className="grid gap-basalt-space-md sm:grid-cols-2">
+						<div className="grid gap-basalt-layout sm:grid-cols-2">
 							<Field
 								label="RPM Limit"
 								hint="Requests per minute (blank = unlimited)"
@@ -592,7 +592,7 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 						</DialogDescription>
 					</DialogHeader>
 
-					<div className="flex flex-col gap-basalt-space-md py-basalt-space-sm">
+					<div className="flex flex-col gap-basalt-layout">
 						<Banner
 							tone="warning"
 							title="Shown only once"

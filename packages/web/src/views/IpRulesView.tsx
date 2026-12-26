@@ -319,7 +319,7 @@ export function IpRulesView({ onChanged }: { onChanged: () => void }) {
 					<div className="flex flex-wrap items-center gap-basalt-space-sm">
 						<InputGroup className="w-64">
 							<InputGroup.Addon align="start">
-								<Search className="size-basalt-icon" />
+								<Search />
 							</InputGroup.Addon>
 							<InputGroup.Input
 								aria-label="Search IP rules"
@@ -363,7 +363,7 @@ export function IpRulesView({ onChanged }: { onChanged: () => void }) {
 			{settings.enforceIpAllowlist && activeAllowCount === 0 ? (
 				<Banner
 					tone="warning"
-					icon={<AlertTriangle className="size-basalt-icon-lg" />}
+					icon={<AlertTriangle />}
 					title="Allowlist enforced with zero active Allow rules"
 					description="All gateway proxy requests will currently receive 403 Forbidden until at least one Allow CIDR is enabled."
 					action={
@@ -375,16 +375,16 @@ export function IpRulesView({ onChanged }: { onChanged: () => void }) {
 			<div className="grid gap-basalt-layout lg:grid-cols-2">
 				<LayerCard>
 					<LayerCard.Header divided>
-						<div className="flex min-w-0 flex-col gap-0.5">
+						<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 							<LayerCard.Title>Enforcement</LayerCard.Title>
 							<LayerCard.Description>
 								Controls how source IPs are evaluated before API key verification.
 							</LayerCard.Description>
 						</div>
 					</LayerCard.Header>
-					<LayerCard.Body className="flex flex-col gap-basalt-space-md">
-						<div className="flex items-start justify-between gap-basalt-space-md">
-							<div className="flex flex-col gap-0.5">
+					<LayerCard.Body className="flex flex-col gap-basalt-layout">
+						<div className="flex items-start justify-between gap-basalt-layout">
+							<div className="flex flex-col gap-basalt-space-sm">
 								<Label htmlFor="ip-enforce-allowlist" className="cursor-pointer">
 									Enforce Global Allowlist
 								</Label>
@@ -400,8 +400,8 @@ export function IpRulesView({ onChanged }: { onChanged: () => void }) {
 							/>
 						</div>
 
-						<div className="flex items-start justify-between gap-basalt-space-md">
-							<div className="flex flex-col gap-0.5">
+						<div className="flex items-start justify-between gap-basalt-layout">
+							<div className="flex flex-col gap-basalt-space-sm">
 								<Label htmlFor="ip-trust-proxy-headers" className="cursor-pointer">
 									Trust Proxy Headers
 								</Label>
@@ -422,18 +422,18 @@ export function IpRulesView({ onChanged }: { onChanged: () => void }) {
 
 				<LayerCard>
 					<LayerCard.Header divided>
-						<div className="flex min-w-0 flex-col gap-0.5">
+						<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 							<LayerCard.Title>Access simulator</LayerCard.Title>
 							<LayerCard.Description>
 								Check how current rules evaluate any IPv4 or IPv6 address.
 							</LayerCard.Description>
 						</div>
 					</LayerCard.Header>
-					<LayerCard.Body className="flex flex-col gap-basalt-space-sm">
+					<LayerCard.Body className="flex flex-col gap-basalt-layout-sm">
 						<div className="flex gap-basalt-space-sm">
 							<InputGroup className="flex-1">
 								<InputGroup.Addon align="start">
-									<Globe className="size-basalt-icon" />
+									<Globe />
 								</InputGroup.Addon>
 								<InputGroup.Input
 									aria-label="IP address to test"
@@ -468,7 +468,7 @@ export function IpRulesView({ onChanged }: { onChanged: () => void }) {
 			</div>
 
 			<LayerCard>
-				<LayerCard.Header divided className="flex items-center justify-between gap-basalt-space-md">
+				<LayerCard.Header divided>
 					<div className="flex items-center gap-basalt-space-sm">
 						<LayerCard.Title>IP rules</LayerCard.Title>
 						<Badge>{filtered.length}</Badge>
@@ -503,7 +503,7 @@ export function IpRulesView({ onChanged }: { onChanged: () => void }) {
 						</DialogDescription>
 					</DialogHeader>
 
-					<div className="flex flex-col gap-basalt-space-md py-basalt-space-sm">
+					<div className="flex flex-col gap-basalt-layout">
 						{formError ? <Banner tone="danger" size="sm" description={formError} /> : null}
 
 						<Field label="IP or CIDR" hint="e.g. 203.0.113.42, 10.0.0.0/8, 2001:db8::/32" required>

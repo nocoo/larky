@@ -282,7 +282,7 @@ export function TrafficTimelineChart({
 							style={{ left: `${tooltipLeft}px` }}
 						>
 							<ChartTooltip>
-								<p className="mb-1.5 font-mono text-basalt-xs font-semibold text-basalt-popover-foreground">
+								<p className="mb-2 font-mono text-basalt-xs font-semibold text-basalt-popover-foreground">
 									{formatBucketClock(hoveredBar.bucket.timestamp)}
 								</p>
 								<div className="flex flex-col gap-1">
@@ -507,7 +507,7 @@ export function TrafficTimelineChart({
 						style={{ left: `${tooltipLeft}px` }}
 					>
 						<ChartTooltip>
-							<p className="mb-1.5 font-mono text-basalt-xs font-semibold text-basalt-popover-foreground">
+							<p className="mb-2 font-mono text-basalt-xs font-semibold text-basalt-popover-foreground">
 								{formatBucketClock(hoveredBar.bucket.timestamp)}
 							</p>
 							<div className="flex flex-col gap-1">
@@ -597,7 +597,7 @@ export function ProtocolMixDonut({ protocols }: { protocols: readonly ProtocolTr
 								strokeWidth={hoveredId === seg.id ? 14 : 12}
 								strokeDasharray={seg.dashArray}
 								strokeDashoffset={seg.dashOffset}
-								className="cursor-pointer transition-all duration-150"
+								className="cursor-pointer transition-[stroke-width] duration-150"
 								onMouseEnter={() => setHoveredId(seg.id)}
 								onMouseLeave={() => setHoveredId(null)}
 							/>
@@ -620,11 +620,11 @@ export function ProtocolMixDonut({ protocols }: { protocols: readonly ProtocolTr
 						key={seg.id}
 						onMouseEnter={() => setHoveredId(seg.id)}
 						onMouseLeave={() => setHoveredId(null)}
-						className="flex items-center justify-between gap-basalt-space-sm rounded-basalt-sm px-basalt-space-xs py-0.5 text-basalt-sm transition-colors hover:bg-basalt-secondary/60"
+						className="flex items-center justify-between gap-basalt-space-sm rounded-basalt-sm p-basalt-space-sm text-basalt-sm transition-colors hover:bg-basalt-secondary/60"
 					>
 						<span className="flex min-w-0 items-center gap-basalt-space-sm">
 							<span
-								className="size-2.5 shrink-0 rounded-full"
+								className="size-2 shrink-0 rounded-basalt-full"
 								style={{ backgroundColor: seg.color }}
 							/>
 							<span className="truncate font-medium text-basalt-foreground">{seg.label}</span>
@@ -636,7 +636,7 @@ export function ProtocolMixDonut({ protocols }: { protocols: readonly ProtocolTr
 						</span>
 						<span className="shrink-0 tabular-nums text-basalt-muted-foreground">
 							<strong className="font-semibold text-basalt-foreground">{seg.value}</strong>
-							<span className="ml-1.5 text-basalt-xs">({seg.percent}%)</span>
+							<span className="ml-1 text-basalt-xs">({seg.percent}%)</span>
 						</span>
 					</div>
 				))}
@@ -655,7 +655,7 @@ export function StatusMixBar({ statuses }: { statuses: readonly StatusTrafficSta
 				<span className="tabular-nums">{dist.total} completed</span>
 			</div>
 			<div
-				className="flex h-2.5 w-full overflow-hidden rounded-basalt-full bg-basalt-muted"
+				className="flex h-2 w-full overflow-hidden rounded-basalt-full bg-basalt-muted"
 				role="img"
 				aria-label="Response status code distribution"
 			>
@@ -672,15 +672,15 @@ export function StatusMixBar({ statuses }: { statuses: readonly StatusTrafficSta
 					) : null,
 				)}
 			</div>
-			<div className="grid grid-cols-2 gap-x-basalt-layout gap-y-basalt-space-xs pt-0.5">
+			<div className="grid grid-cols-2 gap-x-basalt-layout gap-y-basalt-space-sm pt-1">
 				{dist.items.map((item) => (
 					<div
 						key={item.bucket}
-						className="flex items-center justify-between gap-basalt-space-xs text-basalt-xs"
+						className="flex items-center justify-between gap-basalt-space-sm text-basalt-xs"
 					>
-						<span className="flex items-center gap-1.5 text-basalt-muted-foreground">
+						<span className="flex items-center gap-basalt-space-sm text-basalt-muted-foreground">
 							<span
-								className="size-2 shrink-0 rounded-full"
+								className="size-2 shrink-0 rounded-basalt-full"
 								style={{ backgroundColor: STATUS_COLORS[item.bucket] }}
 							/>
 							{item.label}
@@ -712,21 +712,21 @@ export function LiveTopologyMap({ snapshot }: { snapshot: AdminLiveTelemetryResp
 	}
 
 	return (
-		<div className="grid items-center gap-basalt-space-md md:grid-cols-[minmax(0,1fr)_88px_minmax(196px,220px)_88px_minmax(0,1fr)]">
+		<div className="grid items-center gap-basalt-layout-sm md:grid-cols-[minmax(0,1fr)_88px_minmax(196px,220px)_88px_minmax(0,1fr)]">
 			{/* Left: Callers */}
 			<div className="flex flex-col gap-basalt-space-sm">
 				<span className="text-basalt-xs font-semibold uppercase tracking-wider text-basalt-muted-foreground">
 					Callers ({callers.length})
 				</span>
 				{callers.length === 0 ? (
-					<div className="rounded-basalt-md border border-dashed border-basalt-border px-basalt-space-md py-basalt-space-md text-basalt-xs text-basalt-muted-foreground">
+					<div className="rounded-basalt-md border border-dashed border-basalt-border p-basalt-card-sm text-basalt-xs text-basalt-muted-foreground">
 						No API keys configured
 					</div>
 				) : (
 					callers.map((caller) => (
 						<div
 							key={caller.id}
-							className={`flex items-center justify-between gap-basalt-space-sm rounded-basalt-md border px-basalt-space-md py-basalt-space-sm transition-colors ${
+							className={`flex items-center justify-between gap-basalt-space-sm rounded-basalt-md border px-basalt-card-sm py-basalt-space-lg transition-colors ${
 								caller.isLive
 									? 'border-basalt-primary/50 bg-basalt-secondary/70'
 									: 'border-basalt-border bg-basalt-secondary/30'
@@ -805,7 +805,7 @@ export function LiveTopologyMap({ snapshot }: { snapshot: AdminLiveTelemetryResp
 						? `${snapshot.summary.activeTotal} active live`
 						: 'Standby · Ready'}
 				</Badge>
-				<div className="mt-1 grid w-full grid-cols-2 gap-basalt-space-xs border-t border-basalt-border pt-basalt-space-sm text-basalt-xs">
+				<div className="mt-1 grid w-full grid-cols-2 gap-basalt-space-sm border-t border-basalt-border pt-basalt-space-sm text-basalt-xs">
 					<div className="flex flex-col">
 						<span className="text-basalt-muted-foreground">Inbound</span>
 						<span className="font-medium tabular-nums text-basalt-foreground">
@@ -869,14 +869,14 @@ export function LiveTopologyMap({ snapshot }: { snapshot: AdminLiveTelemetryResp
 					{topo.targetKind === 'models' ? 'Observed Models' : 'Upstream Routes'} ({routes.length})
 				</span>
 				{routes.length === 0 ? (
-					<div className="rounded-basalt-md border border-dashed border-basalt-border px-basalt-space-md py-basalt-space-md text-basalt-xs text-basalt-muted-foreground">
+					<div className="rounded-basalt-md border border-dashed border-basalt-border p-basalt-card-sm text-basalt-xs text-basalt-muted-foreground">
 						No model routes configured
 					</div>
 				) : (
 					routes.map((route) => (
 						<div
 							key={route.id}
-							className={`flex items-center justify-between gap-basalt-space-sm rounded-basalt-md border px-basalt-space-md py-basalt-space-sm transition-colors ${
+							className={`flex items-center justify-between gap-basalt-space-sm rounded-basalt-md border px-basalt-card-sm py-basalt-space-lg transition-colors ${
 								route.isLive
 									? 'border-basalt-primary/50 bg-basalt-secondary/70'
 									: 'border-basalt-border bg-basalt-secondary/30'
@@ -886,7 +886,7 @@ export function LiveTopologyMap({ snapshot }: { snapshot: AdminLiveTelemetryResp
 								<p className="truncate text-basalt-sm font-medium text-basalt-foreground">
 									{route.label}
 								</p>
-								<div className="mt-0.5 flex items-center gap-1.5">
+								<div className="mt-1 flex items-center gap-basalt-space-sm">
 									<Code className="truncate">{route.sublabel}</Code>
 								</div>
 							</div>

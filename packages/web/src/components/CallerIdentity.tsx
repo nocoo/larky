@@ -148,10 +148,10 @@ export function CallerRichIdentity({
 	const showSlug = Boolean(project && project.title.toLowerCase() !== owner.toLowerCase())
 
 	return (
-		<div className="flex min-w-0 items-center gap-basalt-space-md">
+		<div className="flex min-w-0 items-center gap-basalt-space-lg">
 			<CallerProjectMark project={project} size={size} />
 			<div className="min-w-0 flex-1">
-				<div className="flex min-w-0 items-center gap-basalt-space-xs">
+				<div className="flex min-w-0 items-center gap-basalt-space-sm">
 					<span
 						className="truncate text-basalt-sm font-medium text-basalt-foreground"
 						title={project ? `${project.title} · ${project.description}` : owner}

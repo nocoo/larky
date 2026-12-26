@@ -172,7 +172,7 @@ export function LiveTrafficView() {
 			id: 'route',
 			header: 'Route & Path',
 			accessor: (row) => (
-				<span className="flex items-center gap-basalt-space-xs">
+				<span className="flex items-center gap-basalt-space-sm">
 					<Code>{row.routeId}</Code>
 					<span className="text-basalt-xs text-basalt-muted-foreground">{row.method}</span>
 					<Code className="max-w-48 truncate" title={row.path}>
@@ -271,25 +271,25 @@ export function LiveTrafficView() {
 							title="Active Connections"
 							value={summary.activeTotal}
 							subtitle={`WS ${summary.activeWs} · SSE ${summary.activeSse} · HTTP ${summary.activeRest + summary.activeMultipart} · Peak ${summary.peakActive}`}
-							icon={<Radio className="size-basalt-icon-lg" />}
+							icon={<Radio />}
 						/>
 						<StatCard
 							title="Throughput"
 							value={`${summary.requestsPerMinute} req/m`}
 							subtitle={`${summary.requestsWindow} requests in last 5m`}
-							icon={<Activity className="size-basalt-icon-lg" />}
+							icon={<Activity />}
 						/>
 						<StatCard
 							title="Latency (P95)"
 							value={`${summary.p95LatencyMs} ms`}
 							subtitle={`P50 ${summary.p50LatencyMs} ms · Avg ${summary.avgLatencyMs} ms`}
-							icon={<Gauge className="size-basalt-icon-lg" />}
+							icon={<Gauge />}
 						/>
 						<StatCard
 							title="Success Rate"
 							value={`${summary.successRate}%`}
 							subtitle={`${summary.errorsWindow} errors · ${formatBytes(summary.totalBytesIn + summary.totalBytesOut)} I/O`}
-							icon={<ShieldCheck className="size-basalt-icon-lg" />}
+							icon={<ShieldCheck />}
 						/>
 					</>
 				) : (
@@ -307,11 +307,8 @@ export function LiveTrafficView() {
 					{/* Primary Visual Analytics Row */}
 					<div className="grid gap-basalt-layout xl:grid-cols-12">
 						<LayerCard className="xl:col-span-8">
-							<LayerCard.Header
-								divided
-								className="flex flex-wrap items-center justify-between gap-basalt-space-md"
-							>
-								<div className="flex min-w-0 flex-col gap-0.5">
+							<LayerCard.Header divided className="flex-wrap">
+								<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 									<LayerCard.Title>
 										{timelineMode === 'connections'
 											? 'Throughput & Latency Timeline'
@@ -359,7 +356,7 @@ export function LiveTrafficView() {
 
 						<LayerCard className="xl:col-span-4">
 							<LayerCard.Header divided>
-								<div className="flex min-w-0 flex-col gap-0.5">
+								<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 									<LayerCard.Title>Protocol &amp; Status Mix</LayerCard.Title>
 									<LayerCard.Description>
 										Active sockets &amp; 5-minute traffic split.
@@ -376,11 +373,8 @@ export function LiveTrafficView() {
 
 					{/* Live Connection Topology Flow */}
 					<LayerCard>
-						<LayerCard.Header
-							divided
-							className="flex flex-wrap items-center justify-between gap-basalt-space-md"
-						>
-							<div className="flex min-w-0 flex-col gap-0.5">
+						<LayerCard.Header divided className="flex-wrap">
+							<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 								<LayerCard.Title>Live Connection Flow</LayerCard.Title>
 								<LayerCard.Description>
 									Callers → Larky identity translation → upstream model routes.
@@ -398,11 +392,8 @@ export function LiveTrafficView() {
 					{/* Route Workload + Caller Quotas & Runtime Health */}
 					<div className="grid gap-basalt-layout xl:grid-cols-2">
 						<LayerCard>
-							<LayerCard.Header
-								divided
-								className="flex flex-wrap items-center justify-between gap-basalt-space-md"
-							>
-								<div className="flex min-w-0 flex-col gap-0.5">
+							<LayerCard.Header divided className="flex-wrap">
+								<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 									<LayerCard.Title>
 										{workloadView === 'models' ? 'Model Workload' : 'Route Workload'}
 									</LayerCard.Title>
@@ -421,18 +412,17 @@ export function LiveTrafficView() {
 									]}
 								/>
 							</LayerCard.Header>
-							<LayerCard.Body>
-								{workloadView === 'models' ? (
-									modelRows.length === 0 ? (
-										<Empty
-											size="sm"
-											title="No models observed in the last 5m"
-											description="Actual model names (e.g. MAI-Transcribe-2.5, MAI-Transcribe-2-Streaming) are extracted automatically from requests and responses."
-										/>
-									) : (
+							{workloadView === 'models' ? (
+								modelRows.length === 0 ? (
+									<LayerCard.Empty
+										title="No models observed in the last 5m"
+										description="Actual model names (e.g. MAI-Transcribe-2.5, MAI-Transcribe-2-Streaming) are extracted automatically from requests and responses."
+									/>
+								) : (
+									<LayerCard.Body>
 										<div className="flex flex-col gap-basalt-space-lg">
 											{modelRows.map((item) => (
-												<div key={item.model} className="flex flex-col gap-basalt-space-xs">
+												<div key={item.model} className="flex flex-col gap-basalt-space-sm">
 													<div className="flex items-center justify-between gap-basalt-space-sm">
 														<div className="flex min-w-0 items-center gap-basalt-space-sm">
 															<TagBadge name={item.model} />
@@ -462,17 +452,18 @@ export function LiveTrafficView() {
 												</div>
 											))}
 										</div>
-									)
-								) : routeRows.length === 0 ? (
-									<Empty
-										size="sm"
-										title="No model routes configured"
-										description="Add a route in Models & Routes to monitor live traffic."
-									/>
-								) : (
+									</LayerCard.Body>
+								)
+							) : routeRows.length === 0 ? (
+								<LayerCard.Empty
+									title="No model routes configured"
+									description="Add a route in Models & Routes to monitor live traffic."
+								/>
+							) : (
+								<LayerCard.Body>
 									<div className="flex flex-col gap-basalt-space-lg">
 										{routeRows.map((route) => (
-											<div key={route.routeId} className="flex flex-col gap-basalt-space-xs">
+											<div key={route.routeId} className="flex flex-col gap-basalt-space-sm">
 												<div className="flex items-center justify-between gap-basalt-space-sm">
 													<div className="flex min-w-0 items-center gap-basalt-space-sm">
 														<span className="truncate text-basalt-sm font-medium text-basalt-foreground">
@@ -502,16 +493,13 @@ export function LiveTrafficView() {
 											</div>
 										))}
 									</div>
-								)}
-							</LayerCard.Body>
+								</LayerCard.Body>
+							)}
 						</LayerCard>
 
 						<LayerCard>
-							<LayerCard.Header
-								divided
-								className="flex items-center justify-between gap-basalt-space-md"
-							>
-								<div className="flex min-w-0 flex-col gap-0.5">
+							<LayerCard.Header divided>
+								<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 									<LayerCard.Title>Caller RPM &amp; Runtime Health</LayerCard.Title>
 									<LayerCard.Description>
 										Live per-caller rate utilization and gateway process posture.
@@ -527,9 +515,9 @@ export function LiveTrafficView() {
 										description="Create an API key to monitor caller utilization."
 									/>
 								) : (
-									<div className="flex flex-col gap-basalt-space-md">
+									<div className="flex flex-col gap-basalt-layout-sm">
 										{callerRows.map((caller) => (
-											<div key={caller.owner} className="flex flex-col gap-basalt-space-xs">
+											<div key={caller.owner} className="flex flex-col gap-basalt-space-sm">
 												<div className="flex items-center justify-between gap-basalt-space-sm">
 													<div className="flex min-w-0 flex-1 items-center gap-basalt-space-sm">
 														<CallerRichIdentity owner={caller.owner} size={26} />
@@ -598,10 +586,7 @@ export function LiveTrafficView() {
 			/>
 
 			<LayerCard>
-				<LayerCard.Header
-					divided
-					className="flex flex-wrap items-center justify-between gap-basalt-space-md"
-				>
+				<LayerCard.Header divided className="flex-wrap">
 					<div className="flex items-center gap-basalt-space-sm">
 						<LayerCard.Title>In-flight connections</LayerCard.Title>
 						<Badge
