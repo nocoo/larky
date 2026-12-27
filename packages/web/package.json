@@ -8,7 +8,7 @@
 		"build": "vite build"
 	},
 	"dependencies": {
-		"@azure/msal-browser": "^5.31.0",
+		"@azure/msal-browser": "^5.32.0",
 		"@larky/shared": "workspace:*",
 		"@nocoo/basalt": "^3.10.0",
 		"react": "19.3.1",
