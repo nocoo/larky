@@ -26,6 +26,6 @@
 		"azure:deploy": "bun run scripts/deploy-azure.ts deploy"
 	},
 	"devDependencies": {
-		"@types/bun": "^1.2.4"
+		"@types/bun": "^1.5.0"
 	}
 }
