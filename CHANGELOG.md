@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.8 - 2027-01-02
+
+### Changed
+- Standardize Admin Console `<head>` to `system1-pwa` `bookmark` tier: add `apple-mobile-web-app-title` (`Larky`) and switch `favicon.ico`, `favicon-32.png`, and `apple-touch-icon.png` to `https://hexly.ai/api/projects/nocoo/larky/...` (fixing black-corner Apple Touch Icon).
+
 ## v0.7.7 - 2027-01-02
 
 ### Changed
