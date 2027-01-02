@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.7.7 - 2027-01-02
+
+### Changed
+- Upgrade `@nocoo/basalt` to `^3.10.5`, adopt default responsive `AppShell`, direct `ContentIsland`, CSS-responsive `hidden md:flex` desktop `Sidebar`, persistent `SidebarDrawer`, light/dark `theme-color` metadata, and L0 root `html` styling for mobile Safari (#12).
+- Add explicit `grid-cols-1` and `min-w-0` containment across all 13 responsive grids, strip 5 redundant `LayerCard.Header` `flex-wrap` overrides, and make narrow-viewport filters and `SegmentControl`s responsive while preserving `>= 768px` desktop layouts (#12).
+- Bump `nocoo/base-ci` to `v2026.29` (#8) and update `@azure/msal-browser`, `@vitejs/plugin-react`, `vite`, `@types/react`, and `@types/bun` dependencies (#9).
+
 ## v0.7.6 - 2026-12-20
 
 ### Changed
