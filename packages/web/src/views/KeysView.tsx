@@ -343,8 +343,8 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 					</Button>
 				}
 				filters={
-					<div className="flex flex-wrap items-center gap-basalt-space-sm">
-						<InputGroup className="w-64">
+					<div className="flex min-w-0 max-w-full flex-wrap items-center gap-basalt-space-sm">
+						<InputGroup className="w-full sm:w-64">
 							<InputGroup.Addon align="start">
 								<Search />
 							</InputGroup.Addon>
@@ -365,6 +365,7 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 							) : null}
 						</InputGroup>
 						<SegmentControl
+							className="max-w-full"
 							aria-label="Filter key status"
 							value={statusFilter}
 							onValueChange={(v) => setStatusFilter(v as KeyStatusFilter)}
@@ -440,7 +441,7 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 							/>
 						</Field>
 
-						<div className="grid gap-basalt-layout sm:grid-cols-2">
+						<div className="grid min-w-0 grid-cols-1 gap-basalt-layout sm:grid-cols-2">
 							<Field label="Key Name" required>
 								<Input
 									placeholder="Speedo Workbench"
@@ -518,7 +519,7 @@ export function KeysView({ onChanged }: { onChanged: () => void }) {
 							/>
 						</Field>
 
-						<div className="grid gap-basalt-layout sm:grid-cols-2">
+						<div className="grid min-w-0 grid-cols-1 gap-basalt-layout sm:grid-cols-2">
 							<Field
 								label="RPM Limit"
 								hint="Requests per minute (blank = unlimited)"

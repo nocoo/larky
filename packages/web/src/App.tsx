@@ -298,7 +298,7 @@ export function App() {
 								<Suspense fallback={<PageSkeleton />}>
 									<div
 										key={route}
-										className="flex min-h-0 flex-col animate-basalt-tab-in motion-reduce:animate-none"
+										className="flex min-h-0 min-w-0 flex-col animate-basalt-tab-in motion-reduce:animate-none"
 									>
 										{renderContent()}
 									</div>

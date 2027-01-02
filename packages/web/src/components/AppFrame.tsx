@@ -23,7 +23,7 @@ import {
 } from '@nocoo/basalt/components/sidebar'
 import { ThemeToggle } from '@nocoo/basalt/components/theme-toggle'
 import { Activity, Cpu, KeyRound, LayoutDashboard, Radio, ShieldCheck } from '@nocoo/basalt/icons'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 
 import {
 	type AdminBreadcrumbItem,
@@ -95,26 +95,16 @@ export function AppFrame({
 	children: ReactNode
 }) {
 	const [collapsed, setCollapsed] = useState(false)
-	const [compact, setCompact] = useState(false)
 	const [drawerOpen, setDrawerOpen] = useState(false)
 	const menuButtonRef = useRef<HTMLButtonElement | null>(null)
+	const mobileNavId = useId()
 
 	useEffect(() => {
-		const media = window.matchMedia('(max-width: 767px)')
-		const sync = () => {
-			setCompact(media.matches)
-			if (!media.matches) setDrawerOpen(false)
-		}
-		sync()
-		media.addEventListener('change', sync)
-		return () => media.removeEventListener('change', sync)
-	}, [])
+		void activeRoute
+		setDrawerOpen(false)
+	}, [activeRoute])
 
-	const closeDrawerOnCompact = () => {
-		if (compact) setDrawerOpen(false)
-	}
-
-	const renderNavGroups = () => {
+	const renderNavGroups = (onItemSelect?: () => void) => {
 		const groups: Array<{ id: 'gateway' | 'security'; label: string }> = [
 			{ id: 'gateway', label: 'Gateway' },
 			{ id: 'security', label: 'Access & Audit' },
@@ -129,7 +119,7 @@ export function AppFrame({
 						label={item.label}
 						href={serializeAdminRoute(item.route)}
 						active={activeRoute === item.route}
-						onClick={closeDrawerOnCompact}
+						onClick={onItemSelect}
 					/>
 				))}
 			</SidebarGroup>
@@ -169,51 +159,56 @@ export function AppFrame({
 
 	return (
 		<SidebarProvider collapsed={collapsed} onCollapsedChange={setCollapsed}>
-			<AppShell layout="workspace" className="h-dvh">
+			<AppShell>
 				<AppSkipLink href="#larky-main">Skip to main content</AppSkipLink>
 
-				{!compact ? (
-					<Sidebar collapsed={collapsed}>
+				<Sidebar className="hidden md:flex" collapsed={collapsed}>
+					<SidebarHeader>
+						<SidebarBrand
+							logo={<LarkyLogo size={24} />}
+							name="Larky"
+							version={`v${version}`}
+							action={<SidebarToggle />}
+						/>
+					</SidebarHeader>
+					<SidebarNav aria-label="Gateway navigation">{renderNavGroups()}</SidebarNav>
+					{sidebarFooter}
+				</Sidebar>
+
+				<SidebarDrawer
+					id={mobileNavId}
+					open={drawerOpen}
+					onOpenChange={setDrawerOpen}
+					returnFocusRef={menuButtonRef}
+					title="Larky navigation"
+					description="Switch gateway management sections"
+				>
+					<Sidebar resizable={false}>
 						<SidebarHeader>
 							<SidebarBrand
 								logo={<LarkyLogo size={24} />}
 								name="Larky"
 								version={`v${version}`}
-								action={<SidebarToggle />}
+								action={<SidebarToggle mode="dismiss" onDismiss={() => setDrawerOpen(false)} />}
 							/>
 						</SidebarHeader>
-						<SidebarNav aria-label="Gateway navigation">{renderNavGroups()}</SidebarNav>
+						<SidebarNav aria-label="Gateway navigation">
+							{renderNavGroups(() => setDrawerOpen(false))}
+						</SidebarNav>
 						{sidebarFooter}
 					</Sidebar>
-				) : (
-					<SidebarDrawer
-						open={drawerOpen}
-						onOpenChange={setDrawerOpen}
-						returnFocusRef={menuButtonRef}
-						title="Larky navigation"
-						description="Switch gateway management sections"
-					>
-						<Sidebar resizable={false}>
-							<SidebarHeader>
-								<SidebarBrand
-									logo={<LarkyLogo size={24} />}
-									name="Larky"
-									version={`v${version}`}
-									action={<SidebarToggle mode="dismiss" onDismiss={() => setDrawerOpen(false)} />}
-								/>
-							</SidebarHeader>
-							<SidebarNav aria-label="Gateway navigation">{renderNavGroups()}</SidebarNav>
-							{sidebarFooter}
-						</Sidebar>
-					</SidebarDrawer>
-				)}
+				</SidebarDrawer>
 
 				<AppMain id="larky-main" tabIndex={-1}>
 					<AppHeader
 						leading={
-							compact ? (
-								<AppHeaderMenuButton ref={menuButtonRef} onClick={() => setDrawerOpen(true)} />
-							) : undefined
+							<AppHeaderMenuButton
+								ref={menuButtonRef}
+								className="md:hidden"
+								aria-expanded={drawerOpen}
+								aria-controls={mobileNavId}
+								onClick={() => setDrawerOpen(true)}
+							/>
 						}
 						breadcrumbs={[...breadcrumbs]}
 						title={headerTitle}
@@ -225,9 +220,7 @@ export function AppFrame({
 							</>
 						}
 					/>
-					<div className="flex min-h-0 min-w-0 flex-1 flex-col px-basalt-space-lg pb-basalt-space-lg md:px-basalt-layout-sm md:pb-basalt-layout-sm">
-						<ContentIsland>{children}</ContentIsland>
-					</div>
+					<ContentIsland>{children}</ContentIsland>
 				</AppMain>
 			</AppShell>
 		</SidebarProvider>

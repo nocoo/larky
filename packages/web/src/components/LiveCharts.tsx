@@ -672,20 +672,22 @@ export function StatusMixBar({ statuses }: { statuses: readonly StatusTrafficSta
 					) : null,
 				)}
 			</div>
-			<div className="grid grid-cols-2 gap-x-basalt-layout gap-y-basalt-space-sm pt-1">
+			<div className="grid min-w-0 grid-cols-2 gap-x-basalt-layout gap-y-basalt-space-sm pt-1">
 				{dist.items.map((item) => (
 					<div
 						key={item.bucket}
-						className="flex items-center justify-between gap-basalt-space-sm text-basalt-xs"
+						className="flex min-w-0 items-center justify-between gap-basalt-space-sm text-basalt-xs"
 					>
-						<span className="flex items-center gap-basalt-space-sm text-basalt-muted-foreground">
+						<span className="flex min-w-0 items-center gap-basalt-space-sm text-basalt-muted-foreground">
 							<span
 								className="size-2 shrink-0 rounded-basalt-full"
 								style={{ backgroundColor: STATUS_COLORS[item.bucket] }}
 							/>
 							{item.label}
 						</span>
-						<span className="font-medium tabular-nums text-basalt-foreground">{item.count}</span>
+						<span className="shrink-0 font-medium tabular-nums text-basalt-foreground">
+							{item.count}
+						</span>
 					</div>
 				))}
 			</div>
@@ -712,9 +714,9 @@ export function LiveTopologyMap({ snapshot }: { snapshot: AdminLiveTelemetryResp
 	}
 
 	return (
-		<div className="grid items-center gap-basalt-layout-sm md:grid-cols-[minmax(0,1fr)_88px_minmax(196px,220px)_88px_minmax(0,1fr)]">
+		<div className="grid min-w-0 grid-cols-1 items-center gap-basalt-layout-sm md:grid-cols-[minmax(0,1fr)_88px_minmax(196px,220px)_88px_minmax(0,1fr)]">
 			{/* Left: Callers */}
-			<div className="flex flex-col gap-basalt-space-sm">
+			<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 				<span className="text-basalt-xs font-semibold uppercase tracking-wider text-basalt-muted-foreground">
 					Callers ({callers.length})
 				</span>
@@ -726,7 +728,7 @@ export function LiveTopologyMap({ snapshot }: { snapshot: AdminLiveTelemetryResp
 					callers.map((caller) => (
 						<div
 							key={caller.id}
-							className={`flex items-center justify-between gap-basalt-space-sm rounded-basalt-md border px-basalt-card-sm py-basalt-space-lg transition-colors ${
+							className={`flex min-w-0 items-center justify-between gap-basalt-space-sm rounded-basalt-md border px-basalt-card-sm py-basalt-space-lg transition-colors ${
 								caller.isLive
 									? 'border-basalt-primary/50 bg-basalt-secondary/70'
 									: 'border-basalt-border bg-basalt-secondary/30'
@@ -795,7 +797,7 @@ export function LiveTopologyMap({ snapshot }: { snapshot: AdminLiveTelemetryResp
 			</svg>
 
 			{/* Center Hub: Larky Identity Gateway */}
-			<div className="flex flex-col items-center gap-basalt-space-sm rounded-basalt-lg border border-basalt-border bg-basalt-secondary/60 px-basalt-space-lg py-basalt-space-lg text-center shadow-basalt-control">
+			<div className="flex min-w-0 flex-col items-center gap-basalt-space-sm rounded-basalt-lg border border-basalt-border bg-basalt-secondary/60 px-basalt-space-lg py-basalt-space-lg text-center shadow-basalt-control">
 				<div className="flex items-center gap-basalt-space-sm">
 					<LarkyLogo size={22} />
 					<span className="text-basalt-md font-semibold text-basalt-foreground">Larky Core</span>
@@ -805,14 +807,14 @@ export function LiveTopologyMap({ snapshot }: { snapshot: AdminLiveTelemetryResp
 						? `${snapshot.summary.activeTotal} active live`
 						: 'Standby · Ready'}
 				</Badge>
-				<div className="mt-1 grid w-full grid-cols-2 gap-basalt-space-sm border-t border-basalt-border pt-basalt-space-sm text-basalt-xs">
-					<div className="flex flex-col">
+				<div className="mt-1 grid min-w-0 w-full grid-cols-2 gap-basalt-space-sm border-t border-basalt-border pt-basalt-space-sm text-basalt-xs">
+					<div className="flex min-w-0 flex-col">
 						<span className="text-basalt-muted-foreground">Inbound</span>
 						<span className="font-medium tabular-nums text-basalt-foreground">
 							{formatBytes(snapshot.summary.totalBytesIn)}
 						</span>
 					</div>
-					<div className="flex flex-col">
+					<div className="flex min-w-0 flex-col">
 						<span className="text-basalt-muted-foreground">Outbound</span>
 						<span className="font-medium tabular-nums text-basalt-foreground">
 							{formatBytes(snapshot.summary.totalBytesOut)}
@@ -864,7 +866,7 @@ export function LiveTopologyMap({ snapshot }: { snapshot: AdminLiveTelemetryResp
 			</svg>
 
 			{/* Right: Upstream Models or Routes */}
-			<div className="flex flex-col gap-basalt-space-sm">
+			<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 				<span className="text-basalt-xs font-semibold uppercase tracking-wider text-basalt-muted-foreground">
 					{topo.targetKind === 'models' ? 'Observed Models' : 'Upstream Routes'} ({routes.length})
 				</span>
@@ -876,18 +878,18 @@ export function LiveTopologyMap({ snapshot }: { snapshot: AdminLiveTelemetryResp
 					routes.map((route) => (
 						<div
 							key={route.id}
-							className={`flex items-center justify-between gap-basalt-space-sm rounded-basalt-md border px-basalt-card-sm py-basalt-space-lg transition-colors ${
+							className={`flex min-w-0 items-center justify-between gap-basalt-space-sm rounded-basalt-md border px-basalt-card-sm py-basalt-space-lg transition-colors ${
 								route.isLive
 									? 'border-basalt-primary/50 bg-basalt-secondary/70'
 									: 'border-basalt-border bg-basalt-secondary/30'
 							}`}
 						>
-							<div className="min-w-0">
+							<div className="min-w-0 flex-1">
 								<p className="truncate text-basalt-sm font-medium text-basalt-foreground">
 									{route.label}
 								</p>
-								<div className="mt-1 flex items-center gap-basalt-space-sm">
-									<Code className="truncate">{route.sublabel}</Code>
+								<div className="mt-1 flex min-w-0 items-center gap-basalt-space-sm">
+									<Code className="min-w-0 max-w-full truncate">{route.sublabel}</Code>
 								</div>
 							</div>
 							{route.active > 0 ? (

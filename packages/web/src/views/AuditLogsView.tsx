@@ -220,8 +220,8 @@ export function AuditLogsView({
 					</Button>
 				}
 				filters={
-					<div className="flex flex-wrap items-center gap-basalt-space-sm">
-						<InputGroup className="w-56">
+					<div className="flex min-w-0 max-w-full flex-wrap items-center gap-basalt-space-sm">
+						<InputGroup className="w-full sm:w-56">
 							<InputGroup.Addon align="start">
 								<Search />
 							</InputGroup.Addon>
@@ -242,6 +242,7 @@ export function AuditLogsView({
 							) : null}
 						</InputGroup>
 						<SegmentControl
+							className="max-w-full"
 							aria-label="Filter by protocol"
 							value={protocolFilter}
 							onValueChange={(v) => setProtocolFilter(v as 'all' | 'http' | 'ws')}
@@ -252,6 +253,7 @@ export function AuditLogsView({
 							]}
 						/>
 						<SegmentControl
+							className="max-w-full"
 							aria-label="Filter by status"
 							value={statusFilter}
 							onValueChange={(v) => setStatusFilter(v as 'all' | 'errors')}
@@ -309,7 +311,7 @@ export function AuditLogsView({
 					</div>
 				</LayerCard.Header>
 				<LayerCard.Body className="flex flex-wrap items-end gap-basalt-layout-sm">
-					<Field label="Max Stored Audit Rows" hint="1 – 50,000 rows" className="w-56">
+					<Field label="Max Stored Audit Rows" hint="1 – 50,000 rows" className="w-full sm:w-56">
 						<Input
 							inputMode="numeric"
 							value={retentionText}

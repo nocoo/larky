@@ -309,8 +309,8 @@ export function IpRulesView({ onChanged }: { onChanged: () => void }) {
 					</div>
 				}
 				filters={
-					<div className="flex flex-wrap items-center gap-basalt-space-sm">
-						<InputGroup className="w-64">
+					<div className="flex min-w-0 max-w-full flex-wrap items-center gap-basalt-space-sm">
+						<InputGroup className="w-full sm:w-64">
 							<InputGroup.Addon align="start">
 								<Search />
 							</InputGroup.Addon>
@@ -331,6 +331,7 @@ export function IpRulesView({ onChanged }: { onChanged: () => void }) {
 							) : null}
 						</InputGroup>
 						<SegmentControl
+							className="max-w-full"
 							aria-label="Filter by mode"
 							value={modeFilter}
 							onValueChange={(v) => setModeFilter(v as IpModeFilter)}
@@ -365,8 +366,8 @@ export function IpRulesView({ onChanged }: { onChanged: () => void }) {
 				/>
 			) : null}
 
-			<div className="grid gap-basalt-layout lg:grid-cols-2">
-				<LayerCard>
+			<div className="grid min-w-0 grid-cols-1 gap-basalt-layout lg:grid-cols-2">
+				<LayerCard className="min-w-0">
 					<LayerCard.Header divided>
 						<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 							<LayerCard.Title>Enforcement</LayerCard.Title>
@@ -377,7 +378,7 @@ export function IpRulesView({ onChanged }: { onChanged: () => void }) {
 					</LayerCard.Header>
 					<LayerCard.Body className="flex flex-col gap-basalt-layout">
 						<div className="flex items-start justify-between gap-basalt-layout">
-							<div className="flex flex-col gap-basalt-space-sm">
+							<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 								<Label htmlFor="ip-enforce-allowlist" className="cursor-pointer">
 									Enforce Global Allowlist
 								</Label>
@@ -394,7 +395,7 @@ export function IpRulesView({ onChanged }: { onChanged: () => void }) {
 						</div>
 
 						<div className="flex items-start justify-between gap-basalt-layout">
-							<div className="flex flex-col gap-basalt-space-sm">
+							<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 								<Label htmlFor="ip-trust-proxy-headers" className="cursor-pointer">
 									Trust Proxy Headers
 								</Label>
@@ -413,7 +414,7 @@ export function IpRulesView({ onChanged }: { onChanged: () => void }) {
 					</LayerCard.Body>
 				</LayerCard>
 
-				<LayerCard>
+				<LayerCard className="min-w-0">
 					<LayerCard.Header divided>
 						<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 							<LayerCard.Title>Access simulator</LayerCard.Title>
@@ -423,8 +424,8 @@ export function IpRulesView({ onChanged }: { onChanged: () => void }) {
 						</div>
 					</LayerCard.Header>
 					<LayerCard.Body className="flex flex-col gap-basalt-layout-sm">
-						<div className="flex gap-basalt-space-sm">
-							<InputGroup className="flex-1">
+						<div className="flex flex-wrap gap-basalt-space-sm">
+							<InputGroup className="min-w-0 flex-1">
 								<InputGroup.Addon align="start">
 									<Globe />
 								</InputGroup.Addon>
