@@ -204,9 +204,9 @@ export function OverviewView({
 			</StatGrid>
 
 			{overview ? (
-				<div className="grid gap-basalt-layout xl:grid-cols-3">
-					<LayerCard className="xl:col-span-2">
-						<LayerCard.Header divided className="flex-wrap">
+				<div className="grid min-w-0 grid-cols-1 gap-basalt-layout xl:grid-cols-3">
+					<LayerCard className="min-w-0 xl:col-span-2">
+						<LayerCard.Header divided>
 							<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 								<LayerCard.Title>Runtime</LayerCard.Title>
 								<LayerCard.Description>
@@ -256,7 +256,7 @@ export function OverviewView({
 						</LayerCard.Body>
 					</LayerCard>
 
-					<LayerCard>
+					<LayerCard className="min-w-0">
 						<LayerCard.Header divided>
 							<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 								<LayerCard.Title>Upstream Secrets</LayerCard.Title>
@@ -318,14 +318,14 @@ export function OverviewView({
 							/>
 						) : (
 							<LayerCard.Body>
-								<div className="grid gap-basalt-layout-sm md:grid-cols-2">
+								<div className="grid min-w-0 grid-cols-1 gap-basalt-layout-sm md:grid-cols-2">
 									{observedModels.map((item) => (
 										<div
 											key={`${item.routeId ?? 'unknown'}-${item.model}`}
-											className="flex flex-col gap-basalt-space-lg rounded-basalt-md border border-basalt-border p-basalt-card-sm"
+											className="flex min-w-0 flex-col gap-basalt-space-lg rounded-basalt-md border border-basalt-border p-basalt-card-sm"
 										>
-											<div className="flex items-center justify-between gap-basalt-space-sm">
-												<div className="flex min-w-0 items-center gap-basalt-space-sm">
+											<div className="flex flex-wrap items-center justify-between gap-basalt-space-sm">
+												<div className="flex min-w-0 flex-wrap items-center gap-basalt-space-sm">
 													<TagBadge name={item.model} color="blue" />
 													{item.routeId ? <Code>{item.routeId}</Code> : null}
 												</div>

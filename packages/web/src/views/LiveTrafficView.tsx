@@ -306,9 +306,9 @@ export function LiveTrafficView() {
 			{snapshot ? (
 				<>
 					{/* Primary Visual Analytics Row */}
-					<div className="grid gap-basalt-layout xl:grid-cols-12">
-						<LayerCard className="xl:col-span-8">
-							<LayerCard.Header divided className="flex-wrap">
+					<div className="grid min-w-0 grid-cols-1 gap-basalt-layout xl:grid-cols-12">
+						<LayerCard className="min-w-0 xl:col-span-8">
+							<LayerCard.Header divided>
 								<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 									<LayerCard.Title>
 										{timelineMode === 'connections'
@@ -325,7 +325,7 @@ export function LiveTrafficView() {
 												: `Larky → Client bytes & frames per ${snapshot.bucketSeconds}s interval.`}
 									</LayerCard.Description>
 								</div>
-								<div className="flex flex-wrap items-center gap-basalt-space-sm">
+								<div className="flex min-w-0 max-w-full flex-wrap items-center gap-basalt-space-sm">
 									{timelineMode === 'connections' ? (
 										<Badge tone="neutral">Peak {snapshot.summary.peakActive} conc.</Badge>
 									) : timelineMode === 'inbound' ? (
@@ -340,6 +340,7 @@ export function LiveTrafficView() {
 										</Badge>
 									)}
 									<SegmentControl
+										className="max-w-full"
 										aria-label="Timeline metric mode"
 										value={timelineMode}
 										onValueChange={(next) => setTimelineMode(next as TimelineChartMode)}
@@ -356,7 +357,7 @@ export function LiveTrafficView() {
 							</LayerCard.Body>
 						</LayerCard>
 
-						<LayerCard className="xl:col-span-4">
+						<LayerCard className="min-w-0 xl:col-span-4">
 							<LayerCard.Header divided>
 								<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 									<LayerCard.Title>Protocol &amp; Status Mix</LayerCard.Title>
@@ -375,7 +376,7 @@ export function LiveTrafficView() {
 
 					{/* Live Connection Topology Flow */}
 					<LayerCard>
-						<LayerCard.Header divided className="flex-wrap">
+						<LayerCard.Header divided>
 							<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 								<LayerCard.Title>Live Connection Flow</LayerCard.Title>
 								<LayerCard.Description>
@@ -392,9 +393,9 @@ export function LiveTrafficView() {
 					</LayerCard>
 
 					{/* Route Workload + Caller Quotas & Runtime Health */}
-					<div className="grid gap-basalt-layout xl:grid-cols-2">
-						<LayerCard>
-							<LayerCard.Header divided className="flex-wrap">
+					<div className="grid min-w-0 grid-cols-1 gap-basalt-layout xl:grid-cols-2">
+						<LayerCard className="min-w-0">
+							<LayerCard.Header divided>
 								<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 									<LayerCard.Title>
 										{workloadView === 'models' ? 'Model Workload' : 'Route Workload'}
@@ -406,6 +407,7 @@ export function LiveTrafficView() {
 									</LayerCard.Description>
 								</div>
 								<SegmentControl
+									className="max-w-full"
 									aria-label="Workload breakdown mode"
 									value={workloadView}
 									onValueChange={(next) => setWorkloadView(next as 'models' | 'routes')}
@@ -500,7 +502,7 @@ export function LiveTrafficView() {
 							)}
 						</LayerCard>
 
-						<LayerCard>
+						<LayerCard className="min-w-0">
 							<LayerCard.Header divided>
 								<div className="flex min-w-0 flex-col gap-basalt-space-sm">
 									<LayerCard.Title>Caller RPM &amp; Runtime Health</LayerCard.Title>
@@ -577,6 +579,7 @@ export function LiveTrafficView() {
 				title="Active Connections"
 				actions={
 					<SegmentControl
+						className="max-w-full"
 						aria-label="Filter active connections"
 						value={filter}
 						onValueChange={(next) => setFilter(next as ConnectionFilter)}
@@ -590,7 +593,7 @@ export function LiveTrafficView() {
 			/>
 
 			<LayerCard>
-				<LayerCard.Header divided className="flex-wrap">
+				<LayerCard.Header divided>
 					<div className="flex items-center gap-basalt-space-sm">
 						<LayerCard.Title>In-flight connections</LayerCard.Title>
 						<Badge

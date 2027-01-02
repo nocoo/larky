@@ -371,8 +371,8 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 					</Button>
 				}
 				filters={
-					<div className="flex flex-wrap items-center gap-basalt-space-sm">
-						<InputGroup className="w-64">
+					<div className="flex min-w-0 max-w-full flex-wrap items-center gap-basalt-space-sm">
+						<InputGroup className="w-full sm:w-64">
 							<InputGroup.Addon align="start">
 								<Search />
 							</InputGroup.Addon>
@@ -393,6 +393,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 							) : null}
 						</InputGroup>
 						<SegmentControl
+							className="max-w-full"
 							aria-label="Filter by auth type"
 							value={authFilter}
 							onValueChange={(v) => setAuthFilter(v as RouteAuthFilter)}
@@ -459,7 +460,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 
 						<SectionRule title="Identity & Routing" />
 
-						<div className="grid gap-basalt-layout sm:grid-cols-2">
+						<div className="grid min-w-0 grid-cols-1 gap-basalt-layout sm:grid-cols-2">
 							<Field label="Display Name" required>
 								<Input
 									placeholder="Foundry MAI"
@@ -476,7 +477,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 							</Field>
 						</div>
 
-						<div className="grid gap-basalt-layout sm:grid-cols-2">
+						<div className="grid min-w-0 grid-cols-1 gap-basalt-layout sm:grid-cols-2">
 							<Field label="Path Prefix" hint="e.g. /mai, /openai, /models" required>
 								<Input
 									placeholder="/mai"
@@ -529,7 +530,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 						</Field>
 
 						{draft.authKind === 'entra_mi' ? (
-							<div className="grid gap-basalt-layout sm:grid-cols-2">
+							<div className="grid min-w-0 grid-cols-1 gap-basalt-layout sm:grid-cols-2">
 								<Field label="Entra Resource Scope" required>
 									<Input
 										placeholder="https://ai.azure.com/.default"
@@ -546,7 +547,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 								</Field>
 							</div>
 						) : (
-							<div className="grid gap-basalt-layout sm:grid-cols-2">
+							<div className="grid min-w-0 grid-cols-1 gap-basalt-layout sm:grid-cols-2">
 								<Field label="Secret Env Var Name" hint="ACA Key Vault secret env" required>
 									<Input
 										placeholder="DEEPSEEK_API_KEY"
@@ -626,7 +627,7 @@ export function ModelsView({ onChanged }: { onChanged: () => void }) {
 
 						<SectionRule title="Protocol → Model Mappings & Allowlist" />
 
-						<div className="grid gap-basalt-layout sm:grid-cols-2">
+						<div className="grid min-w-0 grid-cols-1 gap-basalt-layout sm:grid-cols-2">
 							{(draft.protocols.length > 0
 								? draft.protocols
 								: (['rest', 'sse'] as GatewayProtocol[])
